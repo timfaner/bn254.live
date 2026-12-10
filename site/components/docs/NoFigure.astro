@@ -1,0 +1,71 @@
+---
+/**
+ * What the shared stack pages show in place of a value when a group of
+ * verifiers has none (noFigureOf in lib/stack-view.ts), instead of a bare
+ * dash: the Non-TVL badge when nothing of it is counted, "Not tracked" with
+ * an ⓘ (terms.untrackedTip) when counted verifiers have no source, "No data"
+ * when a source has not delivered yet, "Migration completed" when every
+ * counted verifier has moved. Renders nothing when there is a figure.
+ *
+ *   <NoFigure rows={group.rows} />
+ *   <NoFigure rows={app.rows} size="sm" badge={false} />
+ */
+import type { VerifierRow } from '@lib/aggregate';
+import { noFigureOf } from '@lib/stack-view';
+import RiskTag from '../RiskTag.astro';
+import InfoTip from '../InfoTip.astro';
+import { getStrings } from '../../i18n';
+
+interface Props {
+  rows: readonly VerifierRow[];
+  size?: 'sm' | 'md';
+  /**
+   * Show the Non-TVL badge for uncounted rows (default true). Pass false
+   * where a RiskTag beside it already says so (project lists).
+   */
+  badge?: boolean;
+  /** Which side the ⓘ bubble is anchored to. */
+  align?: 'center' | 'start' | 'end';
+}
+const { rows, size = 'md', badge = true, align = 'end' } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const c = t.components;
+const why = noFigureOf(rows);
+const untracked = rows.filter((r) => r.exposed && r.usd === null).length;
+---
+
+{
+  why === 'uncounted' ? (
+    badge ? (
+      <RiskTag level="non-tvl" size={size} />
+    ) : (
+      <span class="sr-only">{t.risk['non-tvl'].name}</span>
+    )
+  ) : why === 'untracked' ? (
+    <span class:list={['nf', size]}>
+      {c.noFigure.untracked}
+      <InfoTip text={t.terms.untrackedTip(untracked)} align={align} />
+    </span>
+  ) : why === 'missing' ? (
+    <span class:list={['nf', size]}>{c.noFigure.missing}</span>
+  ) : why === 'migrated' ? (
+    <span class:list={['nf', size]}>{t.stack.top.migrated}</span>
+  ) : null
+}
+
+<style>
+  .nf {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--muted);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .nf.md {
+    font-size: 0.9375rem;
+  }
+  .nf.sm {
+    font-size: 0.8125rem;
+  }
+</style>

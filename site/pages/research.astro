@@ -1,20 +1,30 @@
 ---
 /**
  * Research timeline from registry/findings.yaml, newest first, and the
- * security levels the findings claim. At the top, the latest reviewed
- * estimate and the lowest claim since, side by side (never an unreviewed
- * number alone). The review filter is CSS only (radio buttons and :has), so
- * it needs no JavaScript; without :has support every entry shows. A short
- * inline script only resets the filter when a link targets an entry it hides.
+ * security levels the findings claim.
+ *
+ *   1. Three cards (research/Signals.astro): the latest peer-reviewed
+ *      estimate, the lowest claim since it that is not peer reviewed (never
+ *      shown as the established figure), and the latest official advisory.
+ *   2. Fig. 1: by default the overview's chart of the last weeks
+ *      (charts/ThreatChart.astro), with the full history since the first
+ *      estimate folded under it (StepChart); points link to the entries.
+ *   3. The timeline (FindingList.astro), with a type filter and links
+ *      between entries that dispute, review, support or respond to each
+ *      other. Every entry is anchored by its finding id.
  */
 import Base from '../layouts/Base.astro';
 import Figure from '../components/Figure.astro';
-import Estimates from '../components/Estimates.astro';
+import Signals from '../components/research/Signals.astro';
 import StepChart from '../components/charts/StepChart.astro';
+import ThreatChart from '../components/charts/ThreatChart.astro';
 import FindingList from '../components/FindingList.astro';
+import { estimateWindow, latestAdvisory } from '@lib/findings';
+import { addDays } from '../charts/scale';
 import { getData } from '../utils/data';
 import { getStrings } from '../i18n';
 import { date } from '../utils/format';
+import { SITE } from '../config';
 
 const t = getStrings(Astro.currentLocale);
 const L = t.locale;
@@ -22,12 +32,9 @@ const r = t.research;
 const { findings, banner, estimates, today } = getData();
 const claims = findings.filter((f) => f.securityBits !== undefined);
 const hasReviewed = claims.some((f) => f.review === 'reviewed');
-const peer = findings.filter((f) => f.review === 'reviewed').length;
-const filters = [
-  { id: 'all', label: r.filter.all, n: findings.length },
-  { id: 'peer', label: r.filter.reviewed, n: peer },
-  { id: 'other', label: r.filter.unreviewed, n: findings.length - peer },
-] as const;
+const advisory = latestAdvisory(findings, SITE.curve);
+const weeks = SITE.estimateWeeks;
+const win = estimateWindow(findings, SITE.curve, addDays(today, -7 * weeks + 1), today);
 ---
 
 <Base title={r.pageTitle} description={r.metaDescription}>
@@ -37,7 +44,7 @@ const filters = [
   </div>
 
   <div class="wrap">
-    <Estimates reviewed={estimates.reviewed} claimed={estimates.claimed} />
+    <Signals reviewed={estimates.reviewed} claimed={estimates.claimed} advisory={advisory} />
   </div>
 
   <div class="wrap panels">
@@ -45,15 +52,24 @@ const filters = [
       <Figure
         n={1}
         id="fig-estimate"
-        title={r.figEstimate}
-        caption={[
-          claims.length > 0 && r.estimateCaption(claims.length, date(claims[0]!.date, L), date(claims.at(-1)!.date, L)),
-          claims.length > 0 && (hasReviewed ? r.estimateLine : r.estimateNoReviewed),
-        ]}
+        title={r.figRecent(weeks)}
+        caption={[r.recentCaption(date(win.from, L), date(win.to, L))]}
         method="/methodology/#research"
       >
-        <StepChart findings={findings} end={today} ariaLabel={r.figEstimate} />
+        <ThreatChart findings={findings} today={today} hrefBase="#" />
       </Figure>
+      {
+        claims.length > 0 && (
+          <details class="full">
+            <summary>{r.fullHistory(claims.length, date(claims[0]!.date, L))}</summary>
+            <p class="full-cap">
+              {r.estimateCaption(claims.length, date(claims[0]!.date, L), date(claims.at(-1)!.date, L))}{' '}
+              {hasReviewed ? r.estimateLine : r.estimateNoReviewed}
+            </p>
+            <StepChart findings={findings} end={today} ariaLabel={r.figEstimate} />
+          </details>
+        )
+      }
     </section>
 
     <section class="panel" id="timeline" aria-labelledby="timeline-title">
@@ -63,106 +79,32 @@ const filters = [
           <p class="panel-lead">{r.timelineLead}</p>
         </div>
       </div>
-      {
-        findings.length > 0 ? (
-          <div class="filterable">
-            <fieldset class="filter">
-              <legend class="kicker">{r.filter.label}</legend>
-              <div class="seg">
-                {filters.map((f) => (
-                  <>
-                    <input
-                      class="sr-only"
-                      type="radio"
-                      name="review-filter"
-                      id={`rf-${f.id}`}
-                      value={f.id}
-                      checked={f.id === 'all'}
-                    />
-                    <label for={`rf-${f.id}`}>
-                      {f.label} <span class="num muted">{f.n}</span>
-                    </label>
-                  </>
-                ))}
-              </div>
-            </fieldset>
-            <FindingList findings={findings} full bannerId={banner?.id ?? null} />
-          </div>
-        ) : (
-          <p class="muted">{r.empty}</p>
-        )
-      }
+      {findings.length > 0 ? <FindingList findings={findings} bannerId={banner?.id ?? null} /> : <p class="muted">{r.empty}</p>}
     </section>
   </div>
 </Base>
 
-<!-- A link to an entry the filter hides (chart markers, estimate cards, the overview) shows all entries again. -->
-<script is:inline>
-  (function () {
-    function reveal() {
-      var id = decodeURIComponent(location.hash.slice(1));
-      var el = id && document.getElementById(id);
-      var all = document.getElementById('rf-all');
-      if (el && all && el.classList.contains('entry') && el.offsetParent === null) {
-        all.checked = true;
-        el.scrollIntoView();
-      }
-    }
-    reveal();
-    addEventListener('hashchange', reveal);
-  })();
-</script>
-
 <style>
+  .full {
+    margin-top: 18px;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+    font-size: 0.9375rem;
+  }
+  .full summary {
+    cursor: pointer;
+    color: var(--text-2);
+    font-weight: 600;
+  }
+  .full-cap {
+    margin: 10px 0 14px;
+    font-size: 0.875rem;
+    color: var(--muted);
+    max-width: 75ch;
+  }
   .panels {
     display: grid;
     gap: clamp(16px, 2.4vw, 28px);
     padding-top: clamp(24px, 4vw, 40px);
-  }
-  .filter {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-    margin: 0 0 12px;
-    padding: 0;
-    border: 0;
-  }
-  .filter legend {
-    float: left;
-    padding: 0;
-  }
-  .seg {
-    display: inline-flex;
-    flex-wrap: wrap;
-    padding: 2px;
-    gap: 2px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--bg);
-  }
-  .seg label {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    padding: 5px 10px;
-    border-radius: 6px;
-    color: var(--muted);
-    cursor: pointer;
-  }
-  .seg input:checked + label {
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
-  }
-  .seg input:focus-visible + label {
-    outline: 2px solid var(--focus);
-    outline-offset: 1px;
-  }
-  /* The filter itself: CSS only. */
-  .filterable:has(#rf-peer:checked) :global(.entry[data-peer='no']),
-  .filterable:has(#rf-other:checked) :global(.entry[data-peer='yes']),
-  .filterable:has(#rf-peer:checked) :global(.year[data-has-peer='false']),
-  .filterable:has(#rf-other:checked) :global(.year[data-has-other='false']) {
-    display: none;
   }
 </style>

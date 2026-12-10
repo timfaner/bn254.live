@@ -122,6 +122,10 @@ export function validateRegistry({ projects, components, setups }: Registry): Re
     if (projectIds.has(c.id)) {
       issues.push({ file: componentFile(c), message: `component id "${c.id}" is also a project id` });
     }
+    // A shared upgrade path runs through a contract of the component (a gateway or router).
+    if (c.upgradePath === 'shared' && c.contracts.length === 0) {
+      issues.push({ file: componentFile(c), message: `upgradePath shared needs the contract it runs through in contracts` });
+    }
   }
 
   // Verifiers, one project at a time.

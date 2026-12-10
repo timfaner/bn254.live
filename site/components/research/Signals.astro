@@ -1,0 +1,276 @@
+---
+/**
+ * The top of the research page: three cards, one per kind of signal, on one
+ * template (label, what the card shows, headline, review or kind and date,
+ * the entry, one line of detail, the source):
+ *
+ *   1. the latest peer-reviewed estimate;
+ *   2. the lowest claim since it that is not peer reviewed: marked `*`, with
+ *      a broken rule (the timeline's convention) and a line saying it is not
+ *      the established figure, so it never reads as the reviewed one;
+ *   3. the latest official advisory (Finding.kind 'advisory').
+ *
+ * A card whose signal is absent says so. Below them, the bit scale in a
+ * closed disclosure with a link to the methodology. Registry text is
+ * rendered as text.
+ */
+import type { Finding } from '@schema/findings';
+import { firstSentence } from '@lib/findings';
+import ReviewBadge from '../ReviewBadge.astro';
+import Unreviewed from '../Unreviewed.astro';
+import { getStrings } from '../../i18n';
+import { date } from '../../utils/format';
+
+interface Props {
+  reviewed: Finding | null;
+  claimed: Finding | null;
+  advisory: Finding | null;
+}
+const { reviewed, claimed, advisory } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const o = t.research.estimates;
+
+const bits = (f: Finding) => (f.securityBitsUpperBound ? o.below(f.securityBits!) : o.value(f.securityBits!));
+
+const cards = [
+  {
+    key: 'reviewed',
+    label: o.reviewed,
+    sub: o.reviewedSub,
+    f: reviewed,
+    none: o.reviewedNone,
+    detail: reviewed?.inPractice ?? null,
+  },
+  {
+    key: 'claimed',
+    label: o.claimed,
+    sub: o.claimedSub(reviewed ? date(reviewed.date, L) : null),
+    f: claimed,
+    none: o.claimedNone,
+    detail: claimed?.inPractice ?? null,
+  },
+  {
+    key: 'advisory',
+    label: o.advisory,
+    sub: o.advisorySub,
+    f: advisory,
+    none: o.advisoryNone,
+    detail: advisory ? firstSentence(advisory.summary) : null,
+  },
+] as const;
+
+// How much less work the lowest claim means than the reviewed estimate.
+const gapBits =
+  reviewed?.securityBits !== undefined && claimed?.securityBits !== undefined
+    ? reviewed.securityBits - claimed.securityBits
+    : 0;
+const gap =
+  gapBits >= 1
+    ? o.bits.gap(
+        reviewed!.securityBits!,
+        claimed!.securityBits!,
+        new Intl.NumberFormat(L, { notation: 'compact', compactDisplay: 'long', maximumSignificantDigits: 2 }).format(
+          2 ** gapBits,
+        ),
+      )
+    : null;
+---
+
+<section class="signals" aria-labelledby="signals-title">
+  <h2 id="signals-title" class="sr-only">{o.label}</h2>
+  <ul class="cards">
+    {
+      cards.map(({ key, label, sub, f, none, detail }) => (
+        <li class={`card c-${key}`}>
+          <h3 class="label">{label}</h3>
+          <p class="sub">{sub}</p>
+          {f ? (
+            <>
+              {key === 'advisory' ? (
+                <p class="headline">
+                  <a href={`#${f.id}`}>{f.title}</a>
+                </p>
+              ) : (
+                <p class="value num">
+                  {bits(f)}
+                  {f.review !== 'reviewed' && <Unreviewed title={t.terms.unreviewed(date(f.date, L))} align="start" />}
+                </p>
+              )}
+              <p class="meta">
+                {key === 'advisory' ? (
+                  <span class="kind">{t.findingKinds[f.kind]}</span>
+                ) : (
+                  <ReviewBadge review={f.review} />
+                )}
+                <time datetime={f.date}>{date(f.date, L)}</time>
+                {key !== 'advisory' && f.attack && <span class="attack">{f.attack}</span>}
+              </p>
+              {key !== 'advisory' && (
+                <p class="who">
+                  <a href={`#${f.id}`}>{f.title}</a>
+                </p>
+              )}
+              {detail && (
+                <p class="detail">
+                  {key !== 'advisory' && <strong>{o.inPractice}</strong>} {detail}
+                </p>
+              )}
+              <p class="source">
+                <a href={f.sources[0]!.url} rel="noopener noreferrer">
+                  {f.sources[0]!.title}
+                </a>
+              </p>
+            </>
+          ) : (
+            <p class="none">{none}</p>
+          )}
+        </li>
+      ))
+    }
+  </ul>
+  <p class="note fine">{o.note}</p>
+  <details class="bits">
+    <summary>{o.bits.title}</summary>
+    <p>
+      {o.bits.scale}
+      {gap && <strong>{gap}</strong>}
+    </p>
+    <p>
+      {o.bits.caveat} <a href="/methodology/#research">{o.bits.moreLink}</a>
+    </p>
+  </details>
+</section>
+
+<style>
+  .signals {
+    display: grid;
+    gap: 10px;
+  }
+  .cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 12px;
+  }
+  /* One template for all three; only the top rule differs. */
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 14px 16px 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--line-strong);
+    border-radius: var(--radius);
+  }
+  /* Solid = peer reviewed; broken = not (as on the timeline). */
+  .c-reviewed {
+    border-top-color: var(--text-2);
+  }
+  .c-claimed {
+    border-top-style: dashed;
+    border-top-color: var(--accent);
+  }
+  .label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+  .sub {
+    font-size: 0.8125rem;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+  /* Flex, so the raised `*` does not make this line taller than the reviewed card's. */
+  .value {
+    display: flex;
+    align-items: flex-start;
+    margin-top: 4px;
+    font-size: 1.75rem;
+    font-weight: 760;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .headline {
+    margin-top: 4px;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .headline a {
+    color: var(--text);
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .meta time {
+    font-variant-numeric: tabular-nums;
+  }
+  .kind {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+  .who {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .detail {
+    font-size: 0.875rem;
+    color: var(--text-2);
+    line-height: 1.45;
+  }
+  .detail strong {
+    color: var(--text);
+    font-weight: 650;
+  }
+  .source {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 0.8125rem;
+  }
+  .source a {
+    overflow-wrap: anywhere;
+  }
+  .none {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+  .note {
+    max-width: 80ch;
+  }
+  .bits {
+    max-width: 80ch;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .bits summary {
+    cursor: pointer;
+    width: fit-content;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .bits p {
+    margin-top: 6px;
+  }
+  .bits strong {
+    color: var(--text);
+    font-weight: 650;
+  }
+</style>

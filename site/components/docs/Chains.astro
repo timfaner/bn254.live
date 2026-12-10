@@ -1,0 +1,43 @@
+---
+/**
+ * The chains a group's contracts are on, with how many of its verifiers
+ * have a contract on each (chainCounts in lib/stack.ts): a line in the
+ * "Where verification runs" cards of the shared stack page.
+ */
+import { getStrings } from '../../i18n';
+import { chainName } from '../../utils/names';
+
+interface Props {
+  chains: { chain: string; count: number }[];
+}
+const { chains } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+---
+
+<p class="chains">
+  <span class="kicker">{t.components.chains}</span>{' '}
+  {
+    chains.map((x, i) => (
+      <>
+        {i > 0 && <span aria-hidden="true"> · </span>}
+        <span class="chain">
+          {chainName(x.chain, t)} <span class="num muted">{x.count}</span>
+        </span>
+      </>
+    ))
+  }
+</p>
+
+<style>
+  .chains {
+    font-size: 0.8125rem;
+    color: var(--text-2);
+    margin-top: 2px;
+  }
+  .chains .kicker {
+    font-size: 0.6875rem;
+  }
+  .chain {
+    white-space: nowrap;
+  }
+</style>

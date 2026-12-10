@@ -56,8 +56,10 @@ import type {
   Verifier,
   VerifierStatus,
 } from '@schema/registry';
-import type { Finding, FindingKind } from '@schema/findings';
+import type { Finding, FindingKind, FindingRelation } from '@schema/findings';
 import type { RiskLevel } from '@lib/aggregate';
+import type { UpgradeLeverage } from '@lib/stack-view';
+import type { FindingFilter } from '@lib/findings';
 import type { Question } from '../config';
 
 type Review = Finding['review'];
@@ -67,6 +69,16 @@ type ExposureSourceId = Verifier['exposure']['source'];
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const verifiers = (n: number) => plural(n, 'verifier', 'verifiers');
+/** "A", "A and B", "A, B and C". */
+const andList = (items: string[]) =>
+  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+/** Upgradeability in running text, after a count: "1 immutable, 1 upgradeable". */
+const upgradeWords: Record<Upgradeability, string> = {
+  immutable: 'immutable',
+  upgradeable: 'upgradeable',
+  'timelocked-upgradeable': 'upgradeable after a timelock',
+  unknown: 'of unknown upgradeability',
+};
 
 /** The gloss shown wherever a security estimate in bits appears. */
 const bitsGloss = 'n bits means an attack costs about 2ⁿ operations.';
@@ -118,9 +130,29 @@ export const en = {
       teamQuestion: 'Are you from a tracked team?',
       submitUpdate: 'Submit a migration update',
       corrections: 'Corrections and additions',
+      contact: 'Contact',
       /** After a link that leaves the site. */
       external: '↗',
     },
+  },
+
+  /** The contact page (/contact/). Addresses come from SITE.contact. */
+  contact: {
+    pageTitle: 'Contact · bn254.live',
+    metaDescription: 'How to reach the maintainer of bn254.live: email, GitHub and X.',
+    title: 'Contact',
+    intro:
+      'Corrections, migration updates from project teams, research to add, or questions about the figures: get in touch through any of the channels below.',
+    channelsLabel: 'Contact channels',
+    email: { name: 'Email', note: 'Best for anything private, or for teams sending a migration update with evidence.' },
+    github: {
+      name: 'GitHub',
+      note: 'The site’s source and registry. Open an issue or a pull request to correct an entry or add one.',
+    },
+    x: { name: 'X', note: 'For quick questions and public discussion.' },
+    teamTitle: 'Are you from a tracked team?',
+    teamHtml:
+      'Send the new migration stage with a public source (an announcement, a merged pull request, a deployed contract). Every change to the registry needs evidence; see <a href="/methodology/#contribute">how corrections are handled</a>.',
   },
 
   /** Risk labels for projects and verifiers (RiskTag.astro). One-sentence tips. */
@@ -330,6 +362,14 @@ export const en = {
       notTracked: 'Not tracked',
       noData: 'No data',
       allLink: (n: number) => `Browse all ${verifiers(n)} on the projects page →`,
+      /** The entry card to the shared stack page; `name` is the block's display name, `usd` formatted. */
+      stack: {
+        title: 'Systemic concentration',
+        text: (projects: number, blocks: number, name: string, usd: string | null, k: number) =>
+          `${plural(projects, 'project shares', 'projects share')} ${plural(blocks, 'building block', 'building blocks')}. The largest, ${name}, ${usd ? `carries ${usd} across` : 'is relied on by'} ${plural(k, 'project', 'projects')}.`,
+        setup: (name: string) => `the ${name} trusted setup`,
+        link: 'Shared stack →',
+      },
     },
 
     /** Module 5: how far migration has come. */
@@ -410,34 +450,8 @@ export const en = {
   table: {
     pageTitle: 'Projects · bn254.live',
     metaDescription:
-      'Every tracked verifier on BN254 and its answers to four questions: what a break would lose, where it is verified, what else stands in the way, and what it is shared with.',
+      'Every tracked project that verifies proofs or signatures on BN254: the value exposed, its risk and upgradeability, how far its migration has got, and the stack it shares with other projects.',
     title: 'Projects',
-    controlsLabel: 'Filter and sort verifiers',
-    filterImpact: 'Exposure',
-    filterUsage: 'Used for',
-    filterCategory: 'Category',
-    filterStage: 'Migration stage',
-    all: 'All',
-    sort: 'Sort by',
-    sortDefault: 'Exposure, then value',
-    sortUsd: 'Value',
-    sortName: 'Project name',
-    sortStageAsc: 'Least migrated first',
-    sortStageDesc: 'Most migrated first',
-    reset: 'Reset',
-    /** Client-side template; {shown} and {total} are replaced. */
-    showing: 'Showing {shown} of {total} verifiers holding value',
-    noMatch: 'No verifiers match these filters.',
-    empty: 'No verifiers are recorded in the registry yet.',
-    /** Column headings; the verifier table heads its other columns with `questions`. */
-    col: {
-      project: 'Project',
-      impact: 'Impact',
-      usage: 'Uses BN254 for',
-      usd: 'Value',
-    },
-    /** Before a shared component's or trusted setup's name, for screen readers and tooltips. */
-    sharedKind: (kind: string, name: string) => `${kind}: ${name}`,
     none: 'None recorded',
     immutable: 'Immutable',
     immutableTitle: 'The contracts cannot be upgraded: exposure only falls as funds are withdrawn.',
@@ -466,19 +480,11 @@ export const en = {
 
   migration: {
     title: 'Migration progress',
-    /** The overview's title: the conclusion, not the topic. */
+    /** The conclusion under the title of the collapsed migration part. */
     summaryTitle: (done: number, pct: string) =>
       done === 0 ? 'No verifier has finished migrating' : `${pct} of the value has migrated`,
-    unknownStage: 'Stage not known',
     intro: 'Where each verifier holding value stands.',
     rule: 'A migration completes only when the BN254 path is switched off; until then its value stays in the total.',
-    /** Overview lead: the share of value whose migration has completed. */
-    migratedShare: (pct: string) => `${pct} migrated by value`,
-    migratedCount: (done: number, total: number) =>
-      done === 0
-        ? 'no counted verifier has completed a migration yet.'
-        : `${done} of ${total} counted verifiers ${done === 1 ? 'has' : 'have'} completed a migration.`,
-    projectsLink: 'Each verifier’s stage',
     stepOf: (step: number, of: number) => `Step ${step} of ${of}`,
     deps: verifiers,
     ofValue: (pct: string) => `${pct} of value`,
@@ -492,33 +498,35 @@ export const en = {
     stagesLink: 'Stage definitions',
   },
 
-  uncounted: {
-    title: 'Non-TVL dependencies',
-    intro:
-      'A break of BN254 either does not affect these verifiers or would lose something other than money, such as the uniqueness of people in an identity system.',
-    empty: 'Nothing recorded here yet.',
-  },
-
   /**
-   * The projects page (/projects/): the list of apps (one row per project),
-   * the verifier tables, and the analysis (trend, use × risk, migration).
+   * The projects page (/projects/): one table of projects (verifiers as
+   * sub-rows) with tabs, search and filters, then the collapsed analysis
+   * (trend, use × risk, migration).
    */
   projects: {
     /** Lead under the H1, split around the ⓘ that explains "verifier". */
-    leadCount: (apps: number, n: number) => `${plural(apps, 'app runs', 'apps run')} ${plural(n, 'BN254 verifier', 'BN254 verifiers')}`,
-    leadRest: 'Filter them by exposure, upgradeability and migration stage; open one for the reasoning and evidence behind it.',
-    nav: {
-      label: 'On this page',
-      apps: 'Apps',
-      verifiers: 'Verifiers',
-      analysis: 'Analysis',
+    leadCount: (projects: number, n: number) =>
+      `${plural(projects, 'project runs', 'projects run')} ${plural(n, 'BN254 verifier', 'BN254 verifiers')}`,
+    leadRest: 'Open one for the reasoning and evidence behind its row.',
+    controlsLabel: 'Filter and sort projects',
+    /** Tabs above the table. `tracked`: projects with a USD figure; `guarded` shows only when a link selects it. */
+    tabsLabel: 'Show',
+    tabs: {
+      all: 'All',
+      tracked: 'Value tracked',
+      direct: 'Direct exposure',
+      guarded: 'With safeguard',
+      'non-tvl': 'Non-TVL',
     },
-    appsTitle: 'All apps',
-    controlsLabel: 'Filter and sort apps',
-    filterLevel: 'Exposure',
+    search: 'Search',
+    searchPlaceholder: 'Project or verifier name',
+    /** Quick-filter chips beside the tabs. */
+    quickLabel: 'Quick filters',
+    immutableToggle: 'Immutable',
+    immutableToggleTitle: 'Projects with a verifier holding value that cannot be upgraded',
+    noResponseToggle: 'No response',
+    noResponseToggleTitle: 'Projects whose least advanced verifier has had no public response yet',
     all: 'All',
-    /** The toggle that keeps only apps with an immutable verifier. */
-    immutableToggle: 'Can’t be upgraded',
     filterStage: 'Migration stage',
     filterCategory: 'Category',
     sort: 'Sort by',
@@ -528,35 +536,45 @@ export const en = {
     sortStage: 'Least migrated first',
     reset: 'Reset',
     /** Client-side template; {shown} and {total} are replaced. */
-    showing: 'Showing {shown} of {total} apps',
-    noMatch: 'No apps match these filters.',
-    caption: 'Every tracked app that relies on BN254, by risk and then by value.',
+    showing: 'Showing {shown} of {total} projects',
+    noMatch: 'No projects match these filters.',
+    caption:
+      'Every tracked project that relies on BN254, by risk and then by value. A project with several verifiers lists them under its row.',
     col: {
-      app: 'App',
-      risk: 'Risk',
-      value: 'Value',
+      project: 'Project',
+      exposure: 'Exposure',
+      risk: 'Risk & upgradeability',
       stage: 'Migration stage',
-      updated: 'Status updated',
+      stack: 'Shared stack',
     },
-    /** Under an app's name when it runs more than one verifier. */
-    verifierCount: (n: number) => plural(n, 'verifier', 'verifiers'),
-    /** Screen-reader prefix of the value cell of a non-TVL app: what it uses BN254 for. */
-    usesFor: 'Uses BN254 for',
-    /** ⓘ in the value cell. */
-    untrackedTip: 'No USD figure is tracked for this app, so it adds nothing to the total.',
+    /** The disclosure in a project row with several verifiers; the name is for screen readers. */
+    verifierToggle: (n: number) => plural(n, 'verifier', 'verifiers'),
+    verifierToggleLabel: (n: number, name: string) => `${plural(n, 'verifier', 'verifiers')} of ${name}`,
+    /** Screen-reader prefix of an exposure cell without a figure: what BN254 secures there. */
+    atStake: 'At stake',
+    /** ⓘ in the exposure cell. */
+    untrackedTip: 'No USD figure is tracked for this project, so it adds nothing to the total.',
     missingTip: 'Tracked, but no figure has been collected yet, so it adds nothing to the total.',
     migratedTip: 'Every verifier holding value has completed its migration, so nothing is left in the total.',
-    /** Footnote under the list: how a project row is rolled up from its verifiers. */
+    /** Under the stage of a project with immutable verifiers holding value. */
+    cannotUpgrade: (n: number, of: number) => (n === of ? 'Cannot upgrade' : `${n} of ${of} cannot upgrade`),
+    /** Shared stack cell: chip tooltip, the "+N" chip and its tooltip, and the empty cell. */
+    stackShared: (kind: string, name: string, others: number) =>
+      `${kind}: ${name}, shared with ${plural(others, 'other project', 'other projects')}`,
+    stackMore: (n: number) => `+${n}`,
+    stackMoreLabel: (names: string) => `Also shared: ${names}`,
+    stackNone: 'Not shared',
+    /** Footnote under the table: how a project row is rolled up from its verifiers. */
     rollup:
-      'An app’s risk is the worst among its verifiers holding value; its value is their sum; its stage is that of its least advanced verifier, so an app has migrated only when every verifier has.',
+      'A project’s risk is the worst among its verifiers holding value; its value is their sum; its stage is that of its least advanced verifier, so a project has migrated only when every verifier has.',
     /** Footnote: where unknown stages go when sorting. */
     stageUnknownNote: '“Not known” stages sort last under “Least migrated first”.',
 
-    countedTitle: 'Verifiers holding value',
-    countedIntro:
-      'Each row is one verifier whose loss would be money; open its project for the reasoning and evidence behind the row.',
-    countedCaption: 'Verifiers holding value on BN254, sorted by exposure and then by value.',
-    nonTvlCaption: 'Verifiers on BN254 that hold no value in the total: non-TVL dependencies.',
+    /** The collapsed analysis area under the table (trend, use × risk, migration). */
+    analysis: {
+      title: 'Analysis',
+      lead: 'The total over time, the total split by use and risk, and how far migrations have got. Open a part to see it.',
+    },
 
     trend: {
       title: 'The total over time',
@@ -642,7 +660,6 @@ export const en = {
     nonDefences: 'Looks like a safeguard, but is not',
     rule: 'A safeguard counts only if it does not depend on BN254 and takes effect before anything is lost.',
     ruleLink: 'How impact is decided',
-    evidence: 'Evidence',
 
     // What is it shared with?
     sharedLead:
@@ -653,9 +670,88 @@ export const en = {
     historyCaption: (from: string, to: string, first: string, last: string) =>
       `Value each day from ${from} to ${to}: ${first} at the start, ${last} at the end.`,
     historySingle: (date: string, usd: string) => `One value so far: ${usd} on ${date}.`,
-    historyNone: 'No USD figure is tracked for this verifier, so there is no history to draw.',
-    historyMissing: 'No data collected yet.',
     historyGaps: 'Days without data are skipped.',
+
+    /**
+     * The summary box under the title (components/project/Verdict.astro):
+     * what is at stake, the risk level with upgradeability, migration
+     * progress, and one conclusion built from the templates in `verdict`.
+     */
+    summaryLabel: 'Summary',
+    /** Kicker of the stake when there is no USD figure: the loss kinds, never a lone dash. */
+    atStake: 'At stake',
+    riskLevel: 'Risk level',
+    /** Upgradeability of the verifiers, when they differ: "1 immutable, 1 upgradeable". */
+    upgradeMixed: (parts: { n: number; value: Upgradeability }[]) =>
+      parts.map((p) => `${p.n} ${upgradeWords[p.value]}`).join(', '),
+    /** Migration kicker when the verifiers are at different stages. */
+    migrationLeast: 'Migration, least advanced verifier',
+    lastUpdate: 'Status updated',
+    verdict: {
+      /** Worst impact among the verifiers considered (those in the total, else all of them). */
+      direct: (stake: string) => `Only BN254 guards ${stake} here`,
+      guarded: (safeguards: string | null) =>
+        safeguards
+          ? `A safeguard (${safeguards}) can act before a loss, but it is not a BN254 fix`
+          : 'A safeguard can act before a loss, but it is not a BN254 fix',
+      unaffected: 'Only BN254’s scalar field is used here, so a break leaves nothing to forge',
+      migrated: 'Every verifier that held value has switched off its BN254 path',
+      /** What is at stake when no USD figure names it (Verifier.loss.kind). */
+      stake: {
+        'custody-funds': 'the funds in its custody',
+        'account-control': 'control of its users’ accounts',
+        'downstream-funds': 'the funds of applications that rely on it',
+        'data-availability': 'its data-availability guarantee',
+        'price-feed': 'the prices it publishes',
+        randomness: 'the randomness it produces',
+        identity: 'the uniqueness of the people it verifies',
+        vote: 'the outcome of its votes',
+        attestation: 'the claims it attests to',
+      } satisfies Record<LossKind, string>,
+      /** Joined to the claim with "and": every verifier considered is immutable. */
+      immutable: (money: boolean) =>
+        money
+          ? 'the contracts cannot be upgraded; exposure only falls as users withdraw'
+          : 'the contracts cannot be upgraded',
+      someImmutable: (n: number, of: number, money: boolean) =>
+        `${n} of its ${of} verifiers cannot be upgraded${money ? ', so exposure there only falls as users withdraw' : ''}`,
+      /** Second sentence when nothing is immutable: the least advanced known stage. */
+      stage: {
+        'no-response': 'The team has not responded publicly.',
+        acknowledged: 'The team has acknowledged the issue but published no migration plan.',
+        'plan-announced': 'A migration plan is announced, but nothing has shipped yet.',
+        testnet: 'A replacement is on testnet, not yet on mainnet.',
+        audited: 'A replacement has been audited but is not live yet.',
+        'mainnet-live': 'A replacement is live, but the BN254 path is still accepted.',
+        completed: 'The migration is complete: the BN254 path is switched off.',
+        unknown: 'The sources checked do not establish a migration stage.',
+      } satisfies Record<MigrationStage, string>,
+      and: (claim: string, clause: string) => `${claim} and ${clause}.`,
+      then: (claim: string, sentence: string) => `${claim}. ${sentence}`,
+      alone: (claim: string) => `${claim}.`,
+    },
+
+    /** The sections of each verifier, in page order. */
+    sections: {
+      why: 'Risk level and safeguards',
+      migration: 'Migration and upgradeability',
+      tech: 'Technical details and contracts',
+      value: 'Value history',
+      evidence: 'Evidence and sources',
+    },
+    /** Inside "Risk level and safeguards": the highlighted box of non-defences. */
+    nonDefencesLead: 'These can look like protection against a break of BN254, but none of them stops a forged proof or signature.',
+    usage: 'Used for',
+    trustedSetup: 'Trusted setup',
+    migrationNote: 'Status details',
+    latestValue: 'Latest value',
+    /** Title of the chart inside the value section. */
+    historyDaily: 'Value per day',
+    /** Several verifiers: what they have in common is stated once, then one tab per verifier. */
+    common: (n: number) => (n === 2 ? 'Common to both verifiers' : `Common to all ${n} verifiers`),
+    commonLead: (names: string[]) =>
+      `Everything in this section holds for ${andList(names)} alike. Each tab below shows only what differs.`,
+    tabsLabel: 'Verifiers',
   },
 
   /** Trusted setups and the tree of what is built on what: the #setups section of the shared stack page (RelianceTree.astro). */
@@ -663,8 +759,32 @@ export const en = {
     title: 'Trusted setups',
     intro:
       'A trusted setup produces the public parameters a proof system needs. Verifiers on the same setup share the one secret value behind those parameters: whoever can compute it, by solving a discrete logarithm on BN254, can forge proofs for all of them at once.',
+    /** The one sentence under the heading; `introMore` folds under it. */
+    introShort:
+      'Verifiers on the same trusted setup share one secret value: whoever can compute it can forge proofs for all of them at once.',
+    introMoreLabel: 'How a setup differs from the curve',
+    introMore: [
+      'A trusted setup produces the public parameters a proof system needs. The secret behind them is meant to be destroyed after the ceremony; on BN254 it can also be computed by solving a discrete logarithm, which a break of the curve would make possible.',
+      'Sharing a setup and sharing the curve are separate risks. A leaked setup lets someone forge proofs only for the verifiers built on that setup; a broken curve reaches every verifier on BN254, whatever its setup.',
+    ],
     sharedTitle: 'Shared by several projects',
     ownTitle: 'Used by one project',
+    /** A trusted setup's own page (/components/setups/<id>/). */
+    page: {
+      metaDescription: (name: string) =>
+        `${name}: a trusted setup BN254 verifiers rely on, the projects built on it and the value resting on them.`,
+      crumb: 'Trusted setups',
+      sharedBy: (n: number) => `Relied on by ${plural(n, 'project', 'projects')}`,
+      value: 'Value resting on it',
+      valueNote:
+        'A trusted setup holds no value of its own: this is the value of the counted verifiers that rely on it, each counted once and already in the total.',
+      components: 'Shared components built on it',
+      users: 'Projects relying on it',
+      usersLead: (projects: number, n: number) =>
+        `${plural(projects, 'project relies', 'projects rely')} on it through ${verifiers(n)}: their own verifier names it, or it is under a shared component or verifier they build on. Each is shown with the level and value of those verifiers only.`,
+      inTree: 'See it in the tree of what is built on what',
+      direct: 'names it directly',
+    },
     /** The tree beneath the setup groups. */
     treeTitle: 'What is built on what',
     treeIntro:
@@ -754,6 +874,56 @@ export const en = {
     details: 'Details',
     unused: 'No project in the registry uses it yet.',
     empty: 'None recorded yet.',
+    /** The compact group under each section's full cards (blockTier in lib/stack-view.ts). */
+    minorTitle: 'Smaller blocks',
+    minorNote: 'Used by one project, or shared by two with nothing in the total.',
+    /** A block's kind, above its title. */
+    kicker: {
+      setup: 'Trusted setup',
+      proofSystem: 'Scheme',
+      location: 'Where it runs',
+    },
+    /** The two status slots on every block (lib/stack-view.ts). */
+    slots: {
+      leverage: 'Upgrade leverage',
+      upstream: 'Upstream status',
+      leverageValues: {
+        shared: 'Shared upgrade path',
+        independent: 'No shared upgrade path',
+        'not-recorded': 'Not recorded',
+        'not-applicable': 'Not applicable',
+      } satisfies Record<UpgradeLeverage, string>,
+      leverageDefs: {
+        shared: 'Its users verify through a contract of this block, so an upgrade here reaches all of them at once.',
+        independent: 'Each project instantiates it in its own verifier, so each has to migrate on its own.',
+        'not-recorded': 'Whether an upgrade here carries the projects on it is not recorded.',
+        'not-applicable': 'A place where verification runs, not something that is upgraded.',
+      } satisfies Record<UpgradeLeverage, string>,
+      notApplicable: 'Not applicable',
+      upstreamDef: 'The block’s own migration off BN254, and when it was last checked.',
+      upstreamNone: 'It has no migration of its own: each project on it migrates its own verifiers.',
+      /** The key under the page's introduction. */
+      key: 'Every block shows two status lines: its upgrade leverage (does an upgrade here carry the projects on it?) and its upstream status (its own migration off BN254).',
+    },
+    /** The share bars under the introduction. */
+    share: {
+      title: 'How the total spreads over the blocks',
+      lead: 'Each bar splits the same total, or the same verifiers, one grouping at a time. A verifier relying on more than one block of a grouping is counted once, under “Several”.',
+      show: 'Show',
+      value: 'Value',
+      verifiers: 'Verifiers',
+      several: 'Several',
+      none: {
+        components: 'No shared component',
+        setups: 'No trusted setup recorded',
+        proofSystems: 'No scheme recorded',
+        where: 'Not recorded',
+      },
+      ariaLabel: (grouping: string, measure: string) => `${grouping}, share of ${measure.toLowerCase()}`,
+      verifierCount: (n: number) => verifiers(n),
+      /** The smaller blocks summed in the line under a bar. */
+      others: (n: number) => `${n} more`,
+    },
   },
 
   /** A shared component's page (registry/components). */
@@ -777,7 +947,11 @@ export const en = {
     proofSystem: 'Proof scheme',
     upgradeability: 'Upgradeability',
     migration: 'Migration',
-    migrationNote: 'A migration here carries every project built on it.',
+    migrationNote:
+      'Projects built on it can leave BN254 on this route only once a replacement exists here; whether it then reaches them by itself is the upgrade leverage.',
+    /** The two status slots under the header. */
+    status: 'Status',
+    upgradePathNote: 'Who it reaches',
     target: 'Migration target',
     updated: 'Status updated',
     contracts: 'Contracts',
@@ -845,6 +1019,12 @@ export const en = {
     intro:
       'Every paper, standards draft, computation record and public statement on BN254’s security that this site tracks, newest first. Each entry gives the estimate it claims, the method behind it where the source names one, and how much review it has had, so every figure shown elsewhere on the site can be traced to its source.',
     figEstimate: 'Claimed security of BN254 over time',
+    /** Fig. 1 by default: the overview's chart of the last weeks (charts/ThreatChart.astro). */
+    figRecent: (weeks: number) => `Security estimates over the last ${weeks} weeks`,
+    recentCaption: (from: string, to: string) =>
+      `Published estimates of BN254’s security in bits from ${from} to ${to}, the same chart as on the overview. The solid line is the latest reviewed estimate; each point marked * is a claim that is not peer reviewed, and the dashed line joins them in date order. Points link to their entries below.`,
+    /** The folded full-history chart under Fig. 1. */
+    fullHistory: (n: number, first: string) => `Full history: all ${plural(n, 'estimate', 'estimates')} since ${first}`,
     estimateCaption: (n: number, first: string, last: string) =>
       `${plural(n, 'published claim', 'published claims')} of BN254’s classical security level in bits, from ${first} to ${last}. Each point is numbered after the entry that makes the claim and styled by how much review it has had.`,
     estimateLine:
@@ -852,24 +1032,59 @@ export const en = {
     estimateNoReviewed: 'No claim in the timeline has been reviewed yet, so no reviewed line is drawn.',
     estimateEmpty: 'No entry in the timeline states a security level yet.',
     bitsAxis: 'Claimed bits of security',
-    claim: (bits: number) => `claims ~${bits} bits`,
     claimShort: (bits: number, review: string, date: string) => `~${bits} bits (${review}, ${date})`,
     reviewedLine: 'Latest reviewed estimate',
     legend: 'Key',
     rangeRecent: (days: number) => `${days}D`,
     timeline: 'Timeline',
     timelineLead:
-      'Newest first. Peer-reviewed entries have a solid rule; preprints, figures stated without a public derivation and disputed claims have a broken one, and their estimates carry *.',
+      'Newest first. Peer-reviewed entries have a solid rule; preprints, figures stated without a public derivation and disputed claims have a broken one, and their estimates carry *. Where an entry disputes, reviews, supports or responds to another, both entries link to each other at the foot of the card.',
     current: 'Current banner',
     sources: 'Sources',
     empty: 'No research entries yet.',
-    /** The review filter above the timeline (CSS only; without support every entry shows). */
+    /**
+     * The type filter above the timeline (needs JavaScript; without it every
+     * entry shows and the chips stay hidden). `?show=<filter>` in the URL.
+     */
     filter: {
       label: 'Show',
-      all: 'All',
-      reviewed: 'Peer reviewed',
-      unreviewed: 'Not peer reviewed',
+      names: {
+        all: 'All',
+        estimates: 'Bit estimates',
+        advisories: 'Advisories',
+        reviewed: 'Peer-reviewed',
+        disputed: 'Disputed',
+      } satisfies Record<FindingFilter, string>,
+      /** What each filter keeps, as the chip's tooltip. */
+      defs: {
+        all: 'Every entry.',
+        estimates: 'Entries that state a security level in bits.',
+        advisories: 'Advisories: an organisation tells users what to do.',
+        reviewed: 'Peer-reviewed papers and estimates adopted by a standards body.',
+        disputed: 'Entries marked disputed, or disputed by another entry.',
+      } satisfies Record<FindingFilter, string>,
+      count: (n: number) => plural(n, 'entry', 'entries'),
       none: 'No entries match this filter.',
+      showAll: 'Show all entries',
+    },
+    /**
+     * The links at the foot of a timeline entry (Finding.related): `out` on
+     * the entry that declares the relation, `in` on the other one.
+     */
+    related: {
+      label: 'Related entries',
+      out: {
+        disputes: 'Disputes',
+        reviews: 'Reviews',
+        supports: 'Supports',
+        'responds-to': 'Responds to',
+      } satisfies Record<FindingRelation, string>,
+      in: {
+        disputes: 'Disputed by',
+        reviews: 'Reviewed by',
+        supports: 'Supported by',
+        'responds-to': 'Responded to by',
+      } satisfies Record<FindingRelation, string>,
     },
     /** The facts of one timeline entry. */
     fields: {
@@ -881,13 +1096,24 @@ export const en = {
     /** The entry's number, as on the chart. */
     entryNumber: (n: number) => `Entry ${n}, numbered as on the chart`,
     /**
-     * The estimate summary at the top of the page (Estimates.astro): the
-     * latest reviewed figure and the lowest claim since, side by side.
+     * The three cards at the top of the page (research/Signals.astro): the
+     * latest peer-reviewed estimate, the lowest claim since it (never shown
+     * as the established figure) and the latest official advisory.
      */
     estimates: {
-      label: 'Published security estimates',
-      reviewed: 'Latest reviewed estimate',
-      claimed: (hasReviewed: boolean) => (hasReviewed ? 'Lowest claim since' : 'Lowest claim'),
+      label: 'At a glance',
+      reviewed: 'Peer-reviewed estimate',
+      reviewedSub: 'Latest, peer reviewed or adopted by a standards body',
+      reviewedNone: 'No peer-reviewed estimate is recorded.',
+      claimed: 'Lowest unreviewed claim',
+      /** `since` is the reviewed estimate's date, already formatted. */
+      claimedSub: (since: string | null) => (since ? `Lowest claim since ${since}; not the established figure` : 'Not the established figure'),
+      claimedNone: 'No unreviewed claim is recorded since the reviewed estimate.',
+      advisory: 'Official advisory',
+      advisorySub: 'Latest guidance from an organisation to its users',
+      advisoryNone: 'No official advisory is recorded.',
+      /** The card's link to its timeline entry. */
+      entry: 'Timeline entry',
       value: (bits: number) => `~${bits} bits`,
       /** An estimate the source states as strictly below the figure (Finding.securityBitsUpperBound). */
       below: (bits: number) => `<${bits} bits`,
@@ -1464,6 +1690,7 @@ export const en = {
         parasHtml: [
           'Every project is a single YAML file under <code>registry/projects/</code>, every shared component one under <code>registry/components/</code>, and research entries are in <code>registry/findings.yaml</code>.',
           'To correct a fact or add a project, component or entry, edit or add it and attach evidence: at least one public source, such as an announcement, paper, audit, contract or documentation page. Changes are validated automatically against the registry schema before they are merged.',
+          'If you would rather not edit files, send the correction and its source through the <a href="/contact/">contact page</a>.',
         ],
         migrationTitle: 'Migration updates from teams',
         migrationHtml:

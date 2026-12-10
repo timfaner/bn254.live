@@ -29,6 +29,16 @@ contracts:
     address: "0xc3c6dDDAc8829b233Dc6536Ec024775a57b0AF2A"
     label: SP1Verifier, SP1 Hypercube PLONK, used by Base, Mantle, Taiko and others (listed by ETHBEAT)
 upgradeability: unknown
+# upgradePath not recorded: users differ. Mantle and Avail Vector verify
+# through the PLONK SP1VerifierGateway (projects/mantle.yaml,
+# projects/avail-vector.yaml), Katana through the AgglayerGateway
+# (projects/katana.yaml); for Base and Taiko the files name only the
+# SP1Verifier.
+upgradePathNote: >-
+  Mantle and Avail Vector verify through the PLONK SP1VerifierGateway, whose
+  owner can add and freeze verifier routes. Katana reaches the SP1Verifier
+  through the AgglayerGateway, and for Base and Taiko only the SP1Verifier is
+  recorded, so whether an upgrade here carries them is not established.
 migration:
   stage: plan-announced
   target: bls12-381 wrapper (about 128-bit classical security); full post-quantum security in 2027

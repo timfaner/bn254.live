@@ -1,34 +1,34 @@
 ---
 /**
- * One project: its risk label, value and a call for status updates, then
- * each of its verifiers on the curve with its risk label and migration
- * status stated first, then the four questions in order (docs/structure.md section 4, "detail page" column):
- * what would be lost, where it is verified, what else stands in the way, and
- * what it is shared with. `precondition` and `operatorCanForge` are recorded
- * in the registry only and never shown.
- * Registry text is rendered as text, never as HTML.
+ * One project. Under the title, a summary box (components/project/Verdict):
+ * what is at stake, the risk level and upgradeability, migration progress,
+ * one conclusion and the call for status updates. Then each verifier's
+ * sections (components/project/VerifierSections): risk level and safeguards,
+ * migration and upgradeability, technical details and contracts, value
+ * history (only with a USD series), evidence.
+ *
+ * With several verifiers, what they all share is stated once (utils/
+ * project-detail.ts commonFields), and the verifiers follow as tabs that
+ * show only what differs. Without JS the tab list is a list of jump links
+ * and every panel shows, stacked. Each verifier keeps its anchor (#<id>),
+ * which selects its tab. `precondition` and `operatorCanForge` are recorded
+ * in the registry only and never shown. Registry text is rendered as text,
+ * never as HTML.
  */
 import type { GetStaticPaths } from 'astro';
 import Base from '../../layouts/Base.astro';
 import RiskTag from '../../components/RiskTag.astro';
 import InfoTip from '../../components/InfoTip.astro';
-import SubmitUpdate from '../../components/projects/SubmitUpdate.astro';
 import ProjectIcon from '../../components/ProjectIcon.astro';
-import MigrationSteps from '../../components/MigrationSteps.astro';
-import UsdValue from '../../components/UsdValue.astro';
-import Figure from '../../components/Figure.astro';
-import AreaChart from '../../components/charts/AreaChart.astro';
-import Stack from '../../components/stack/Stack.astro';
-import UsageIcon from '../../components/UsageIcon.astro';
-import { summarizeProject, type VerifierRow } from '@lib/aggregate';
-import type { Mitigation } from '@schema/registry';
+import Verdict from '../../components/project/Verdict.astro';
+import VerifierSections from '../../components/project/VerifierSections.astro';
+import { summarizeProject } from '@lib/aggregate';
 import { getData, notesFor, seriesFor } from '../../utils/data';
 import { chartMarkers } from '../../utils/markers';
-import { explorerUrl, SITE } from '../../config';
 import { getStrings } from '../../i18n';
-import { date, dateTimeUtc, shortAddress, usdCompact, usdFull } from '../../utils/format';
-import { chainName, mitigationName, proofSystemName } from '../../utils/names';
-import { valueState, verifierLevel } from '../../utils/projects';
+import { date, usdCompact } from '../../utils/format';
+import { verifierLevel } from '../../utils/projects';
+import { ALL_FIELDS, commonEvidence, commonFields, ownEvidence } from '../../utils/project-detail';
 
 export const getStaticPaths = (() => {
   const { dashboard } = getData();
@@ -40,82 +40,67 @@ const { id } = Astro.params;
 const t = getStrings(Astro.currentLocale);
 const L = t.locale;
 const p = t.project;
-const q = t.questions;
 const data = getData();
 const rows = data.dashboard.rows.filter((r) => r.project.id === id);
 const project = rows[0]!.project;
 const summary = summarizeProject(project, rows);
-const state = valueState(summary);
-const ps = t.projects;
+const multi = rows.length > 1;
 
-const label = (value: string, names: Record<string, string>) => names[value] ?? value;
-const href = (r: VerifierRow) => `/projects/${r.project.id}/#${r.verifier.id}`;
-const linkText = (r: VerifierRow) => (r.project.id === id ? r.verifier.name : `${r.project.name} · ${r.verifier.name}`);
+// What every verifier shares is stated once; each tab shows the rest.
+const verifiers = rows.map((r) => r.verifier);
+const common = commonFields(verifiers);
+const sharedEvidence = commonEvidence(verifiers);
+const own = new Set(ALL_FIELDS.filter((f) => !common.has(f)));
 
-/** A safeguard's answer to one of the two tests: yes, no, or not assessed. */
-const answer = (value: boolean | undefined) =>
-  value === undefined
-    ? { cls: 'unset', text: p.criteria.unset }
-    : value
-      ? { cls: 'yes', text: p.criteria.yes }
-      : { cls: 'no', text: p.criteria.no };
-/** Both tests, or a single "Not assessed" when neither has been answered. */
-const criteria = (m: Mitigation): { name?: string; cls: string; text: string }[] =>
-  m.independentOfCurve === undefined && m.actsBeforeLoss === undefined
-    ? [answer(undefined)]
-    : [
-        { name: p.criteria.independent, ...answer(m.independentOfCurve) },
-        { name: p.criteria.beforeLoss, ...answer(m.actsBeforeLoss) },
-      ];
-
-/** The safeguard rule is stated once per page: with the first verifier that lists safeguards, else the first. */
-const ruleAt = Math.max(
-  0,
-  rows.findIndex((r) => r.verifier.mitigations.length + r.verifier.nonDefences.length > 0),
-);
+/** The safeguard rule is stated once per page: where the safeguards are listed, else with the first verifier. */
+const ruleInCommon = common.has('mitigations');
+const ruleAt = ruleInCommon
+  ? -1
+  : Math.max(
+      0,
+      rows.findIndex((r) => r.verifier.mitigations.length + r.verifier.nonDefences.length > 0),
+    );
 
 /** Calendar days from the first to the last date of a series, both included. */
 const daySpan = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 
-const entries = rows.map((row) => {
+const entries = rows.map((row, i) => {
   const v = row.verifier;
-  const links = data.links.get(row.key) ?? { components: [], parents: [], children: [] };
   const series = v.exposure.source === 'none' ? [] : seriesFor(row.key);
   const notes = notesFor(row.key).filter((n) => n.keys?.includes(row.key));
-  const points = series.map((s) => ({ date: s.date, values: [s.usd] }));
   /** The series holds one reading per day, so fewer readings than days means days were skipped. */
   const gaps = series.length > 1 && daySpan(series[0]!.date, series.at(-1)!.date) > series.length;
-  const caption =
-    v.exposure.source === 'none'
-      ? p.historyNone
-      : series.length === 0
-        ? p.historyMissing
-        : series.length === 1
-          ? p.historySingle(date(series[0]!.date, L), usdCompact(series[0]!.usd, L))
-          : p.historyCaption(
-              date(series[0]!.date, L),
-              date(series.at(-1)!.date, L),
-              usdCompact(series[0]!.usd, L),
-              usdCompact(series.at(-1)!.usd, L),
-            );
+  // No USD series (non-TVL, not tracked, or nothing collected yet): no value section at all.
+  const value =
+    row.counted && series.length > 0
+      ? {
+          points: series.map((s) => ({ date: s.date, values: [s.usd] })),
+          markers: chartMarkers(data.findings, notes),
+          captions: [
+            series.length === 1
+              ? p.historySingle(date(series[0]!.date, L), usdCompact(series[0]!.usd, L))
+              : p.historyCaption(
+                  date(series[0]!.date, L),
+                  date(series.at(-1)!.date, L),
+                  usdCompact(series[0]!.usd, L),
+                  usdCompact(series.at(-1)!.usd, L),
+                ),
+            gaps && p.historyGaps,
+            t.projects.trend.priceCaveat,
+            series.some((s) => s.stale) && t.chart.staleDays(series.filter((s) => s.stale).length),
+            ...notes
+              .filter((n) => series.length > 1 && n.date >= series[0]!.date && n.date <= series.at(-1)!.date)
+              .map((n) => t.chart.noteLine(date(n.date, L), n.text)),
+          ],
+        }
+      : null;
   return {
     row,
     v,
-    links,
-    points,
-    markers: chartMarkers(data.findings, notes),
-    captions: [
-      caption,
-      gaps && p.historyGaps,
-      series.length > 0 && ps.trend.priceCaveat,
-      series.some((s) => s.stale) && t.chart.staleDays(series.filter((s) => s.stale).length),
-      ...notes
-        .filter((n) => series.length > 1 && n.date >= series[0]!.date && n.date <= series.at(-1)!.date)
-        .map((n) => t.chart.noteLine(date(n.date, L), n.text)),
-    ],
+    value,
     level: verifierLevel(row),
-    target: v.migration.target ? label(v.migration.target, t.targets) : null,
-    proofSystem: v.proofSystem ? proofSystemName(v.proofSystem, t) : null,
+    rule: i === ruleAt,
+    evidence: multi ? ownEvidence(v, sharedEvidence) : v.evidence,
   };
 });
 ---
@@ -132,10 +117,6 @@ const entries = rows.map((row) => {
       <ProjectIcon id={project.id} name={project.name} size={56} />
       <div class="title">
         <h1>{project.name}</h1>
-        <p class="tags">
-          <RiskTag level={summary.level} />
-          {summary.immutable && <RiskTag level="immutable" />}
-        </p>
         <p class="meta">
           <span>{t.categories[project.category]}</span>
           <span>{p.verifiers(rows.length)}<InfoTip text={t.terms.verifierTip} /></span>
@@ -148,341 +129,169 @@ const entries = rows.map((row) => {
           }
         </p>
       </div>
-      {
-        state === 'non-tvl' ? (
-          <div class="total">
-            <span class="kicker">{p.usesFor}</span>
-            <span class="uses">{summary.usages.map((u) => t.usages[u].name).join(', ')}</span>
-          </div>
-        ) : (
-          <div class="total">
-            <span class="kicker">
-              {p.value}
-              <InfoTip text={t.terms.dependenceTip} align="end" />
-            </span>
-            {state === 'usd' ? (
-              <span class="value-line">
-                <span class="num value" title={usdFull(summary.usd, L)}>
-                  {usdCompact(summary.usd, L)}
-                </span>
-                {summary.missing > 0 && <InfoTip text={t.terms.untrackedTip(summary.missing)} align="end" />}
-              </span>
-            ) : (
-              <span class="value-line">
-                <span class:list={['flag', { 'flag-ok': state === 'migrated' }]}>
-                  {state === 'migrated' ? t.table.migrated : state === 'untracked' ? t.table.untracked : t.table.missing}
-                </span>
-                <InfoTip
-                  text={state === 'migrated' ? ps.migratedTip : state === 'untracked' ? ps.untrackedTip : ps.missingTip}
-                  align="end"
-                />
-              </span>
-            )}
-          </div>
-        )
-      }
     </header>
+
+    <Verdict summary={summary} />
+
     {project.description && <p class="desc">{project.description}</p>}
-    <div class="cta">
-      <SubmitUpdate projectId={project.id} />
-    </div>
 
     {
-      rows.length > 1 && (
-        <ul class="jump">
-          {rows.map((r) => (
-            <li>
-              <a href={`#${r.verifier.id}`}>
-                <span>{r.verifier.name}</span>
-                <RiskTag level={verifierLevel(r)} size="sm" describe={false} />
-              </a>
-            </li>
-          ))}
-        </ul>
+      multi && (
+        <section class="card common" aria-labelledby="common-h">
+          <h2 class="card-h" id="common-h">
+            {p.common(rows.length)}
+          </h2>
+          <p class="small muted">{p.commonLead(rows.map((r) => r.verifier.name))}</p>
+          <VerifierSections
+            row={rows[0]!}
+            show={common}
+            evidence={sharedEvidence}
+            value={null}
+            stack={false}
+            rule={ruleInCommon}
+            impactTag
+            idBase="common"
+            chartLabel={project.name}
+          />
+        </section>
       )
     }
 
-    {
-      entries.map(({ row, v, links, points, markers, captions, level, target, proofSystem }, i) => (
-        <article class="dep" id={v.id} aria-labelledby={`${v.id}-h`}>
-          <header class="dep-head">
-            <div class="dep-title">
-              <h2 id={`${v.id}-h`}>{v.name}</h2>
-              <p class="dep-tags">
-                <span class="use">
-                  <UsageIcon usage={v.usage} size={16} />
-                  {t.usages[v.usage].name}
-                </span>
-              </p>
-            </div>
-            <p class="verdict">
-              <span class="verdict-tags">
-                <RiskTag level={level} />
-                {row.immutable && <RiskTag level="immutable" />}
+    <div class:list={['verifiers', { tabs: multi }]} data-tabs={multi ? '' : undefined}>
+      {
+        multi && (
+          <ul class="tablist" data-tablist aria-label={p.tabsLabel}>
+            {entries.map(({ v, level, row }) => (
+              <li>
+                <a class="tab" href={`#${v.id}`} data-tab={v.id}>
+                  <span class="tab-name">{v.name}</span>
+                  <span class="tab-tags">
+                    <RiskTag level={level} size="sm" describe={false} />
+                    {row.immutable && <RiskTag level="immutable" size="sm" describe={false} />}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+      {
+        entries.map(({ row, v, value, level, rule, evidence }) => (
+          <article class="card dep" id={v.id} aria-labelledby={`${v.id}-h`}>
+            <header class="dep-head">
+              <h2 class="card-h" id={`${v.id}-h`}>
+                {v.name}
+              </h2>
+              <span class="dep-tags">
+                <RiskTag level={level} size="sm" />
+                {row.immutable && <RiskTag level="immutable" size="sm" />}
               </span>
-              <span class="verdict-text">{level === 'non-tvl' ? t.risk['non-tvl'].tip : t.impacts[row.impact].short}</span>
-            </p>
-            <div class="mig">
-              <span class="mig-label">{p.migration}</span>
-              <MigrationSteps stage={v.migration.stage} />
-              <span class="mig-updated">
-                {p.updated}{' '}
-                <time class="num" datetime={v.migration.updatedAt}>
-                  {date(v.migration.updatedAt, L)}
-                </time>
-              </span>
-              {(target || v.migration.note) && (
-                <p class="mig-note">
-                  {target && <span>{`${p.target}: ${target}.`}</span>} {v.migration.note}
-                </p>
-              )}
-            </div>
-          </header>
-
-          <section class="q" aria-labelledby={`${v.id}-lost`}>
-            <h3 class="q-h" id={`${v.id}-lost`}>
-              {q.lost.heading}
-            </h3>
-            <div class="q-grid">
-              <div class="q-col">
-                <p class="dep-usd">
-                  <UsdValue row={row} />
-                </p>
-                <p class="lede">{v.loss.summary}</p>
-                {!row.counted && row.impact !== 'unaffected' && (
-                  <p class="small muted">{p.notCounted(t.lossKinds[v.loss.kind].name)}</p>
-                )}
-                <dl class="facts pairs">
-                  <div>
-                    <dt>{p.lossKind}</dt>
-                    <dd>{t.lossKinds[v.loss.kind].name}</dd>
-                  </div>
-                  <div>
-                    <dt>{p.lossOwner}</dt>
-                    <dd>{t.lossOwners[v.loss.owner]}</dd>
-                  </div>
-                </dl>
-              </div>
-              <dl class="facts">
-                <div>
-                  <dt>{p.exposure}</dt>
-                  <dd>
-                    {v.exposure.note ?? <span class="muted">{p.noExposureNote}</span>}
-                    <span class="small muted">
-                      {p.source}: {t.sources[v.exposure.source]}
-                      {v.exposure.key && (
-                        <>
-                          {' '}
-                          <code>{v.exposure.key}</code>
-                        </>
-                      )}
-                      {row.reading && ` · ${p.asOf} ${dateTimeUtc(row.reading.asOf, L, t.time.utc)}`}
-                    </span>
-                  </dd>
-                </div>
-              </dl>
-            </div>
-            <div class="history">
-              <Figure title={p.history} caption={captions} method="/methodology/#charts" level={4}>
-                {points.length > 0 && (
-                  <AreaChart
-                    id={`history-${v.id}`}
-                    points={points}
-                    layers={[{ label: v.name, tone: 'one' }]}
-                    markers={markers}
-                    ranges={SITE.chartRanges}
-                    height={170}
-                    ariaLabel={`${p.history}: ${project.name}, ${v.name}`}
-                  />
-                )}
-              </Figure>
-            </div>
-          </section>
-
-          <section class="q" aria-labelledby={`${v.id}-where`}>
-            <h3 class="q-h" id={`${v.id}-where`}>
-              {q.where.heading}
-            </h3>
-            <dl class="kv">
-              <div class="wide">
-                <dt>{p.what}</dt>
-                <dd class="lede">{v.summary}</dd>
-              </div>
-              <div>
-                <dt>{p.location}</dt>
-                <dd>{t.locations[v.location]}</dd>
-              </div>
-              <div>
-                <dt>{p.checks}</dt>
-                <dd>{t.checks[v.checks]}</dd>
-              </div>
-              <div>
-                <dt>{p.proofSystem}</dt>
-                <dd>{proofSystem ?? <span class="muted">{t.table.none}</span>}</dd>
-              </div>
-              <div>
-                <dt>{p.submitter}</dt>
-                <dd>{t.submitters[v.submitter]}</dd>
-              </div>
-              <div>
-                <dt>{p.upgradeability}</dt>
-                <dd>{t.upgradeability[v.upgradeability]}</dd>
-              </div>
-              <div>
-                <dt>{p.status}</dt>
-                <dd>{t.statuses[v.status]}</dd>
-              </div>
-              <div class="wide">
-                <dt>{p.contracts}</dt>
-                <dd>
-                  {v.contracts.length > 0 ? (
-                    <ul class="plain contracts">
-                      {v.contracts.map((c) => {
-                        const url = explorerUrl(c.chain, c.address);
-                        return (
-                          <li>
-                            <span class="chain">{chainName(c.chain, t)}</span>
-                            {url ? (
-                              <a href={url} rel="noopener noreferrer" title={c.address}>
-                                <code>{shortAddress(c.address)}</code>
-                              </a>
-                            ) : (
-                              <code title={c.address}>{shortAddress(c.address)}</code>
-                            )}
-                            {c.label && <span class="muted"> {c.label}</span>}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <span class="muted">
-                      {v.location === 'chain-native' || v.location === 'offchain-software'
-                        ? p.noContractNeeded
-                        : p.noContracts}
-                    </span>
-                  )}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <section class="q" aria-labelledby={`${v.id}-way`}>
-            <h3 class="q-h" id={`${v.id}-way`}>
-              {q.way.heading}
-            </h3>
-            <div class="q-grid">
-              <dl class="facts">
-                <div>
-                  <dt>{p.why(t.impacts[row.impact].name)}</dt>
-                  <dd class="lede">{v.impactRationale}</dd>
-                </div>
-                <div>
-                  <dt>{p.proofRole}</dt>
-                  <dd>{t.proofRoles[v.proofRole]}</dd>
-                </div>
-              </dl>
-              <dl class="facts">
-                <div>
-                  <dt>{p.mitigations}</dt>
-                  <dd>
-                    {v.mitigations.length > 0 ? (
-                      <ul class="plain measures">
-                        {v.mitigations.map((m) => (
-                          <li>
-                            <p>
-                              <strong>{mitigationName(m, t)}:</strong> {m.note}
-                            </p>
-                            <ul class="criteria">
-                              {criteria(m).map((c) => (
-                                <li class={`c-${c.cls}`}>
-                                  {c.name && <span class="c-name">{`${c.name}: `}</span>}
-                                  <span class="c-value">{c.text}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <span class="muted">{t.table.none}</span>
-                    )}
-                  </dd>
-                </div>
-                {v.nonDefences.length > 0 && (
-                  <div>
-                    <dt>{p.nonDefences}</dt>
-                    <dd>
-                      <ul class="plain measures">
-                        {v.nonDefences.map((n) => (
-                          <li>
-                            <p>
-                              <strong>{t.nonDefences[n.type].name}:</strong> {n.note}
-                            </p>
-                          </li>
-                        ))}
-                      </ul>
-                    </dd>
-                  </div>
-                )}
-                <div>
-                  <dt>{p.evidence}</dt>
-                  <dd>
-                    <ul class="plain">
-                      {v.evidence.map((e) => (
-                        <li>
-                          <a href={e.url} rel="noopener noreferrer">
-                            {e.title}
-                          </a>
-                          {e.date && <span class="muted"> · {date(e.date, L)}</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  </dd>
-                </div>
-              </dl>
-            </div>
-            {i === ruleAt && (
-              <p class="small muted">
-                {p.rule} <a href="/methodology/#impact">{p.ruleLink}</a>
-              </p>
-            )}
-          </section>
-
-          <section class="q" aria-labelledby={`${v.id}-shared`}>
-            <h3 class="q-h" id={`${v.id}-shared`}>
-              {q.shared.heading}
-            </h3>
-            <div class="q-grid shared">
-              <div class="stack-col">
-                <Stack row={row} links={data.links} estimates={data.estimates} column />
-              </div>
-              <div class="q-col">
-                <p class="small">{p.sharedLead}</p>
-                {links.children.length > 0 && (
-                  <dl class="facts">
-                    <div>
-                      <dt>{p.downstream}</dt>
-                      <dd>
-                        <ul class="plain">
-                          {links.children.map((r) => (
-                            <li class="link-row">
-                              <ProjectIcon id={r.project.id} name={r.project.name} size={18} />
-                              <a href={href(r)}>{linkText(r)}</a>
-                            </li>
-                          ))}
-                        </ul>
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-              </div>
-            </div>
-          </section>
-        </article>
-      ))
-    }
+            </header>
+            <VerifierSections
+              row={row}
+              show={multi ? own : new Set(ALL_FIELDS)}
+              evidence={evidence}
+              value={value}
+              stack
+              rule={rule}
+              impactTag={false}
+              idBase={v.id}
+              chartLabel={`${project.name}, ${v.name}`}
+            />
+          </article>
+        ))
+      }
+    </div>
   </div>
 </Base>
+
+<script>
+  /**
+   * Verifier tabs (WAI-ARIA tabs, automatic activation). Without this script
+   * the tab list is a list of jump links and every panel shows. A hash that
+   * names a panel, or anything inside one, selects that panel.
+   */
+  for (const root of document.querySelectorAll<HTMLElement>('[data-tabs]')) {
+    const list = root.querySelector<HTMLElement>('[data-tablist]');
+    if (!list) continue;
+    const tabs = [...list.querySelectorAll<HTMLAnchorElement>('a[data-tab]')];
+    const panels = tabs.map((a) => document.getElementById(a.dataset.tab ?? ''));
+    if (panels.some((panel) => !panel)) continue;
+
+    list.setAttribute('role', 'tablist');
+    for (const li of list.querySelectorAll('li')) li.setAttribute('role', 'presentation');
+    tabs.forEach((tab, i) => {
+      const panel = panels[i]!;
+      tab.id = `tab-${panel.id}`;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', panel.id);
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab.id);
+      panel.tabIndex = 0;
+    });
+
+    const select = (index: number, focus = false) => {
+      tabs.forEach((tab, i) => {
+        const on = i === index;
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+        panels[i]!.hidden = !on;
+      });
+      if (focus) tabs[index]!.focus();
+    };
+
+    /** The panel the hash points at (the panel itself or an element inside it), or -1. */
+    const fromHash = () => {
+      const target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+      return target ? panels.findIndex((panel) => panel!.contains(target)) : -1;
+    };
+    const showHash = () => {
+      const i = fromHash();
+      if (i < 0) return;
+      select(i);
+      // The panel itself: bring its tab row into view too; anything inside it: go straight there.
+      const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      (target === panels[i] ? list : target)?.scrollIntoView();
+    };
+
+    tabs.forEach((tab, i) =>
+      tab.addEventListener('click', (e) => {
+        e.preventDefault();
+        select(i);
+        history.replaceState(null, '', `#${panels[i]!.id}`);
+      }),
+    );
+    list.addEventListener('keydown', (e) => {
+      const focused = tabs.indexOf(document.activeElement as HTMLAnchorElement);
+      const current = focused >= 0 ? focused : tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+      const last = tabs.length - 1;
+      const next =
+        e.key === 'ArrowRight' || e.key === 'ArrowDown'
+          ? current === last ? 0 : current + 1
+          : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+            ? current === 0 ? last : current - 1
+            : e.key === 'Home'
+              ? 0
+              : e.key === 'End'
+                ? last
+                : -1;
+      if (next < 0) return;
+      e.preventDefault();
+      select(next, true);
+      history.replaceState(null, '', `#${panels[next]!.id}`);
+    });
+    window.addEventListener('hashchange', showHash);
+
+    root.classList.add('tabs-on');
+    const initial = fromHash();
+    select(Math.max(0, initial));
+    if (initial >= 0) {
+      showHash();
+      // The browser scrolls to the fragment again on load, before the panels were hidden; scroll once more after it.
+      if (document.readyState !== 'complete') addEventListener('load', () => requestAnimationFrame(showHash), { once: true });
+    }
+  }
+</script>
 
 <style>
   .crumbs {
@@ -494,7 +303,7 @@ const entries = rows.map((row) => {
   }
   .head {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: 16px 20px;
     padding-top: 16px;
@@ -503,6 +312,7 @@ const entries = rows.map((row) => {
     font-size: clamp(2rem, 4.5vw, 2.75rem);
     font-weight: 800;
     letter-spacing: -0.03em;
+    overflow-wrap: anywhere;
   }
   .meta {
     display: flex;
@@ -512,321 +322,105 @@ const entries = rows.map((row) => {
     color: var(--text-2);
     font-size: 0.9375rem;
   }
-  .total {
-    display: grid;
-    justify-items: end;
-  }
-  .total .kicker {
-    font-size: 0.8125rem;
-  }
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
-  }
-  .value-line {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-  }
-  .uses {
-    font-size: 1.0625rem;
-    font-weight: 650;
-    color: var(--text-2);
-  }
-  .cta {
-    margin-top: 16px;
-  }
-  .total .value {
-    font-size: 2rem;
-    font-weight: 780;
-    letter-spacing: -0.02em;
-  }
   .desc {
-    margin-top: 16px;
+    margin-top: 20px;
     max-width: 75ch;
     color: var(--text-2);
   }
-  .jump {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 20px 0 0;
-    padding: 0;
-    list-style: none;
+  .small {
+    font-size: 0.875rem;
   }
-  .jump a {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px 8px;
-    flex-wrap: wrap;
-    padding: 4px 5px 4px 10px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--surface);
-    font-size: 0.8125rem;
-    color: var(--text);
-    text-decoration: none;
-  }
-  .dep {
+  .card {
     margin-top: 24px;
     padding: clamp(16px, 3vw, 32px);
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
+  }
+  .card-h {
+    font-size: 1.25rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .common > .small {
+    margin-top: 6px;
+    max-width: 75ch;
+  }
+  .dep {
     scroll-margin-top: 16px;
   }
   .dep:target {
     border-color: var(--text-2);
   }
   .dep-head {
-    display: grid;
-    gap: 12px;
-    padding-bottom: 18px;
-    border-bottom: 1px solid var(--line);
-  }
-  .dep-title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px 16px;
-  }
-  /* The verdict: the impact and what it means, before the four questions. */
-  .verdict {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 6px 12px;
-  }
-  .verdict-tags {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  /* Migration status: stage, last update, target and note, right under the verdict. */
-  .mig {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 16px;
-    padding: 10px 14px;
-    border-radius: var(--radius);
-    background: var(--bg);
-    font-size: 0.875rem;
-  }
-  .mig-label {
-    font-weight: 650;
-    color: var(--muted);
-  }
-  .mig :global(.steps) {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-  }
-  .mig :global(.steps .label) {
-    font-size: 0.875rem;
-    font-weight: 650;
-    color: var(--text);
-  }
-  .mig-updated {
-    color: var(--text-2);
-  }
-  .mig-note {
-    flex-basis: 100%;
-    max-width: 80ch;
-    color: var(--text-2);
-  }
-  .verdict-text {
-    flex: 1 1 18rem;
-    min-width: 0;
-    max-width: 80ch;
-    font-size: 0.9375rem;
-    line-height: 1.5rem;
-    color: var(--text-2);
-  }
-  .dep-head h2 {
-    font-size: 1.25rem;
-    font-weight: 700;
-    overflow-wrap: anywhere;
-  }
-  .dep-tags {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 14px;
+  }
+  .dep-tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* Tabs: jump links without JS; with JS (.tabs-on) a tab row joined to the open panel. */
+  .tablist {
+    scroll-margin-top: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 32px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tab {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-height: 2.5rem;
+    padding: 6px 8px 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
     font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .tab:hover {
+    border-color: var(--line-strong);
+  }
+  .tab-tags {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .tabs-on .tab[aria-selected='true'] {
+    border-color: var(--text);
+    box-shadow: inset 0 -3px 0 var(--text);
+  }
+  .tabs-on .tab[aria-selected='false'] {
+    background: var(--bg);
     color: var(--text-2);
   }
-  .use {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
-    color: var(--text);
+  .tabs-on .dep {
+    margin-top: 12px;
   }
-
-  /* One section per question, separated by a rule. */
-  .q {
-    display: grid;
-    gap: 18px;
-    padding-top: 22px;
+  .tabs-on .dep:target {
+    border-color: var(--line);
   }
-  .q + .q {
-    margin-top: 24px;
-    border-top: 1px solid var(--line);
+  .dep:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
-  .q-h {
-    font-size: 1.0625rem;
-    font-weight: 720;
-    letter-spacing: -0.005em;
-  }
-  .q-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px 40px;
-    align-items: start;
-  }
-  .q-grid.shared {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  }
-  .q-col {
-    display: grid;
-    align-content: start;
-    gap: 12px;
-  }
-  .dep-usd :global(.amount) {
-    font-size: 1.75rem;
-    font-weight: 780;
-  }
-  .lede {
-    font-size: 1rem;
-    line-height: 1.55;
-  }
-  .stack-col {
-    max-width: 420px;
-  }
-
-  dl {
-    display: grid;
-    align-content: start;
-    gap: 16px;
-    margin: 0;
-  }
-  dl.pairs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px 24px;
-  }
-  dt {
-    font-size: 0.875rem;
-    font-weight: 650;
-    color: var(--muted);
-    margin-bottom: 4px;
-  }
-  dd {
-    margin: 0;
-    display: grid;
-    gap: 4px;
-    justify-items: start;
-    font-size: 0.9375rem;
-  }
-  /* "Where is it verified?": label beside value, two pairs to a row; long values take the full row. */
-  dl.kv {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 40px;
-  }
-  .kv > div {
-    display: grid;
-    grid-template-columns: 9rem minmax(0, 1fr);
-    gap: 4px 16px;
-    align-items: baseline;
-  }
-  .kv > .wide {
-    grid-column: 1 / -1;
-  }
-  .kv dt {
-    margin-bottom: 0;
-  }
-  .kv .lede,
-  .kv .note {
-    max-width: 75ch;
-  }
-  .small {
-    font-size: 0.875rem;
-  }
-  .plain {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 4px;
-  }
-  .measures {
-    gap: 12px;
-  }
-  /* The two tests for each safeguard: the answer in words, with a colour cue. */
-  .criteria {
-    list-style: none;
-    margin: 4px 0 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 16px;
-    font-size: 0.8125rem;
-  }
-  .c-name {
-    color: var(--muted);
-  }
-  .c-value {
-    font-weight: 650;
-  }
-  .c-yes .c-value {
-    color: var(--ok);
-  }
-  .c-no .c-value {
-    color: var(--accent);
-  }
-  .c-unset .c-value {
-    font-weight: 450;
-    font-style: italic;
-    color: var(--muted);
-  }
-  .link-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .contracts li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 8px;
-  }
-  .chain {
-    font-size: 0.8125rem;
-    color: var(--muted);
-    min-width: 4.5rem;
-  }
-  @media (max-width: 860px) {
-    .q-grid,
-    .q-grid.shared,
-    dl.kv {
-      grid-template-columns: 1fr;
+  @media (max-width: 520px) {
+    .tablist {
+      flex-direction: column;
     }
-  }
-  @media (max-width: 800px) {
-    .head {
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-    .total {
-      grid-column: 1 / -1;
-      justify-items: start;
-    }
-  }
-  @media (max-width: 440px) {
-    dl.pairs,
-    .kv > div {
-      grid-template-columns: 1fr;
+    .tab {
+      display: flex;
+      justify-content: space-between;
     }
   }
 </style>

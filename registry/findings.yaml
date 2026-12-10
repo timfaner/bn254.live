@@ -7,7 +7,9 @@
 # the source itself states a number, and is attributed in the summary.
 # attack names the method in a few words only where the entry's own source
 # names it (exTNFS, STNFS precomputation, stated without derivation...).
-# Disagreements are kept as separate entries.
+# Disagreements are kept as separate entries, linked with `related` (on the
+# entry that disputes, reviews, supports or responds) only where that entry's
+# own summary or title states the relationship.
 
 - id: bn-curves-introduced
   curve: bn254
@@ -139,6 +141,8 @@
     figure it adopts was computed for the BN curve with u = -(2^62+2^55+1),
     which has a different prime from Ethereum's alt_bn128 (EIP-196).
   securityBits: 100
+  related:
+    - { id: barbulescu-duquesne-100-bits, relation: supports }
   sources:
     - title: draft-irtf-cfrg-pairing-friendly-curves-00, section 3.2
       url: https://www.ietf.org/archive/id/draft-irtf-cfrg-pairing-friendly-curves-00.txt
@@ -202,6 +206,8 @@
     means BN curves with a 254-bit characteristic such as BN254N; it lists
     Ethereum's curve separately as BN_SNARK1, which EIP-197 calls alt_bn128.
   securityBits: 100
+  related:
+    - { id: barbulescu-duquesne-100-bits, relation: supports }
   sources:
     - title: draft-irtf-cfrg-pairing-friendly-curves-16
       url: https://www.ietf.org/archive/id/draft-irtf-cfrg-pairing-friendly-curves-16.txt
@@ -325,6 +331,8 @@
     Replying to Buterin, Ariel Gabizon said he did not see a new attack on
     elliptic curves compounding with BN254's existing weakness, because the
     BN254 estimates come from NFS attacks on discrete logarithms in F_p^12.
+  related:
+    - { id: buterin-78-bits, relation: disputes }
   sources:
     - title: Ariel Gabizon on X
       url: https://x.com/rel_zeta_tech/status/2129624919197540486
@@ -342,6 +350,9 @@
     accepted, and whose scores count computation only. He said the memory
     needed would be about 2^108 of RAM, which he called completely
     impractical, and put BN254 at about 100 bits since 2016.
+  related:
+    - { id: buterin-78-bits, relation: disputes }
+    - { id: curvesmash-below-76-bits, relation: disputes }
   sources:
     - title: Charles Guillemet on X
       url: https://x.com/P3b7_/status/2129627514158956732
@@ -357,6 +368,8 @@
     Renaud Dubois (ZKNox) wrote that the CurveSmash proposals being cited are
     either based on known attacks or need more memory than all RAM ever
     produced, and said he would speed up the review process.
+  related:
+    - { id: curvesmash-below-76-bits, relation: disputes }
   sources:
     - title: Renaud Dubois on X
       url: https://x.com/RenaudDUBOIS10/status/2129645126183989652
@@ -460,6 +473,8 @@
     secured by BN254 "for now", and that BN254 has gone from about 100 bits
     twelve months ago to 68 bits today. He urged a move to post-quantum
     cryptography without rushing it.
+  related:
+    - { id: iotex-stnfs-68-bits, relation: responds-to }
   sources:
     - title: Zac Williamson on X
       url: https://x.com/Zac_Aztec/status/2130609738148647032

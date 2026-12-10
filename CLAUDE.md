@@ -57,7 +57,7 @@ Import aliases `@schema/*` and `@lib/*` are defined in both `tsconfig.json` and 
 - **No research state in page copy.** Dates, bit estimates and who-said-what come from `registry/findings.yaml`. An unreviewed estimate must never be shown as the established one: the site shows the latest `reviewed` estimate and the latest claim side by side.
 - **All user-facing strings live in `site/i18n/en.ts`**, typed by `Strings`. Adding a schema enum value (usage, mitigation type, loss kind, category…) means adding its display name there too; the maps use `satisfies Record<Enum, …>`, so typecheck flags missing ones. Proof-system keys and chain slugs are free-form strings in the schema, so their display names (`proofSystems`, `chains`) are not type-checked — add them by hand. Keys ending in `Html` are rendered as HTML and are authored only in that file, never taken from the registry. The file's header comment fixes the vocabulary (one word per concept) — follow it.
 - **Redirects.** `/projects/<component-id>` redirects to `/components/<id>/` (generated in `astro.config.mjs` from the component file names), which is one reason ids must be unique across projects and components.
-- `SITE.url` in `site/config.ts` must match `site` in `astro.config.mjs`. `SITE.repoUrl` is still `null` (pages print a placeholder instead of repo links).
+- `SITE.url` in `site/config.ts` must match `site` in `astro.config.mjs`. `SITE.repoUrl` is the public GitHub repository; "Submit a migration update" links open its `.github/ISSUE_TEMPLATE/migration-update.yml` form, so keep that file on `main`.
 
 ## Other docs
 

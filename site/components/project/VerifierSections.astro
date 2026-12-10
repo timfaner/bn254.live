@@ -1,0 +1,714 @@
+---
+/**
+ * The sections of one verifier on its project page, in reading order:
+ *   1. Risk level and safeguards (what would be lost, why this level, the
+ *      safeguards with their two tests, and a highlighted box of what looks
+ *      like a safeguard but is not);
+ *   2. Migration and upgradeability;
+ *   3. Technical details and contracts (with what it is shared with);
+ *   4. Value history, only when there is a USD series to draw;
+ *   5. Evidence and sources.
+ *
+ * `show` picks the facts to render (utils/project-detail.ts FIELDS): the
+ * project page passes every field for a single verifier, the fields common
+ * to all verifiers for the "common" block, and the remaining ones for each
+ * tab. A section with nothing to show is left out. Registry text is
+ * rendered as text, never as HTML.
+ */
+import type { VerifierLinks, VerifierRow } from '@lib/aggregate';
+import type { Mitigation } from '@schema/registry';
+import type { Marker, Point } from '../../charts/types';
+import RiskTag from '../RiskTag.astro';
+import UsageIcon from '../UsageIcon.astro';
+import UsdValue from '../UsdValue.astro';
+import Figure from '../Figure.astro';
+import MigrationSteps from '../MigrationSteps.astro';
+import ProjectIcon from '../ProjectIcon.astro';
+import AreaChart from '../charts/AreaChart.astro';
+import Stack from '../stack/Stack.astro';
+import { explorerUrl, SITE } from '../../config';
+import { getStrings } from '../../i18n';
+import { date, dateTimeUtc, shortAddress } from '../../utils/format';
+import { chainName, mitigationName, proofSystemName, setupName } from '../../utils/names';
+import { verifierLevel } from '../../utils/projects';
+import type { EvidenceItem, Field } from '../../utils/project-detail';
+import { getData } from '../../utils/data';
+import { MIGRATION_STAGES } from '@schema/registry';
+import { stageIndex } from '@lib/aggregate';
+
+export interface ValueHistory {
+  points: Point[];
+  markers: Marker[];
+  captions: (string | false | null | undefined)[];
+}
+
+interface Props {
+  row: VerifierRow;
+  show: ReadonlySet<Field>;
+  evidence: readonly EvidenceItem[];
+  /** The USD series; null hides the whole value section. */
+  value: ValueHistory | null;
+  /** Draw the shared-stack column (always per verifier: it names the verifier). */
+  stack: boolean;
+  /** State the safeguard rule under the safeguards. */
+  rule: boolean;
+  /** Show the risk tag beside the impact line (the common block, which has no verifier header). */
+  impactTag: boolean;
+  /** Prefix for heading ids, unique on the page. */
+  idBase: string;
+  /** Name used in the chart's label. */
+  chartLabel: string;
+}
+const { row, show, evidence, value, stack, rule, impactTag, idBase, chartLabel } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const p = t.project;
+const q = t.questions;
+const v = row.verifier;
+const data = getData();
+const links: VerifierLinks = data.links.get(row.key) ?? { components: [], parents: [], children: [] };
+const has = (...fields: Field[]) => fields.some((f) => show.has(f));
+const level = verifierLevel(row);
+
+/** A safeguard's answer to one of the two tests: yes, no, or not assessed. */
+const answer = (x: boolean | undefined) =>
+  x === undefined
+    ? { cls: 'unset', text: p.criteria.unset }
+    : x
+      ? { cls: 'yes', text: p.criteria.yes }
+      : { cls: 'no', text: p.criteria.no };
+/** Both tests, or a single "Not assessed" when neither has been answered. */
+const criteria = (m: Mitigation): { name?: string; cls: string; text: string }[] =>
+  m.independentOfCurve === undefined && m.actsBeforeLoss === undefined
+    ? [answer(undefined)]
+    : [
+        { name: p.criteria.independent, ...answer(m.independentOfCurve) },
+        { name: p.criteria.beforeLoss, ...answer(m.actsBeforeLoss) },
+      ];
+
+const href = (r: VerifierRow) => `/projects/${r.project.id}/#${r.verifier.id}`;
+const linkText = (r: VerifierRow) => (r.project.id === row.project.id ? r.verifier.name : `${r.project.name} · ${r.verifier.name}`);
+
+const lossPart = has('loss.summary', 'loss.kind', 'loss.owner', 'exposure');
+const whyPart = has('impactRationale', 'proofRole', 'mitigations');
+const nonDefences = show.has('nonDefences') ? v.nonDefences : [];
+const sec1 = show.has('impact') || lossPart || whyPart || nonDefences.length > 0;
+const techFields = has('summary', 'usage', 'location', 'checks', 'proofSystem', 'submitter', 'status', 'contracts') ||
+  (show.has('trustedSetup') && v.trustedSetup !== undefined);
+const sec3 = techFields || stack;
+const idx = stageIndex(v.migration.stage);
+const migKv =
+  (show.has('migration.target') && Boolean(v.migration.target)) ||
+  (show.has('migration.note') && Boolean(v.migration.note)) ||
+  show.has('upgradeability');
+const sec2 = show.has('migration.status') || migKv;
+const target = v.migration.target ? (t.targets[v.migration.target] ?? v.migration.target) : null;
+---
+
+{
+  sec1 && (
+    <section class="sec" aria-labelledby={`${idBase}-why`}>
+      <h3 class="sec-h" id={`${idBase}-why`}>
+        {p.sections.why}
+      </h3>
+      {show.has('impact') && (
+        <p class="impact">
+          {impactTag && <RiskTag level={level} describe={false} />}
+          <span>{level === 'non-tvl' ? t.risk['non-tvl'].tip : t.impacts[row.impact].short}</span>
+        </p>
+      )}
+      {(lossPart || whyPart) && (
+        <div class="grid">
+          {lossPart && (
+            <div class="col">
+              <h4 class="sub-h">{q.lost.heading}</h4>
+              {show.has('loss.summary') && <p class="lede">{v.loss.summary}</p>}
+              {show.has('loss.kind') && !row.counted && row.impact !== 'unaffected' && (
+                <p class="small muted">{p.notCounted(t.lossKinds[v.loss.kind].name)}</p>
+              )}
+              {has('loss.kind', 'loss.owner') && (
+                <dl class="facts pairs">
+                  {show.has('loss.kind') && (
+                    <div>
+                      <dt>{p.lossKind}</dt>
+                      <dd>{t.lossKinds[v.loss.kind].name}</dd>
+                    </div>
+                  )}
+                  {show.has('loss.owner') && (
+                    <div>
+                      <dt>{p.lossOwner}</dt>
+                      <dd>{t.lossOwners[v.loss.owner]}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              {show.has('exposure') && (
+                <dl class="facts">
+                  <div>
+                    <dt>{p.exposure}</dt>
+                    <dd>
+                      {v.exposure.note ?? <span class="muted">{p.noExposureNote}</span>}
+                      <span class="small muted">
+                        {p.source}: {t.sources[v.exposure.source]}
+                        {v.exposure.key && (
+                          <>
+                            {' '}
+                            <code>{v.exposure.key}</code>
+                          </>
+                        )}
+                      </span>
+                    </dd>
+                  </div>
+                </dl>
+              )}
+            </div>
+          )}
+          {whyPart && (
+            <dl class="facts col">
+              {show.has('impactRationale') && (
+                <div>
+                  <dt>{p.why(t.impacts[row.impact].name)}</dt>
+                  <dd class="lede">{v.impactRationale}</dd>
+                </div>
+              )}
+              {show.has('proofRole') && (
+                <div>
+                  <dt>{p.proofRole}</dt>
+                  <dd>{t.proofRoles[v.proofRole]}</dd>
+                </div>
+              )}
+              {show.has('mitigations') && (
+                <div>
+                  <dt>{p.mitigations}</dt>
+                  <dd>
+                    {v.mitigations.length > 0 ? (
+                      <ul class="plain measures">
+                        {v.mitigations.map((m) => (
+                          <li>
+                            <p>
+                              <strong>{mitigationName(m, t)}:</strong>{' '}{m.note}
+                            </p>
+                            <ul class="criteria">
+                              {criteria(m).map((c) => (
+                                <li class={`c-${c.cls}`}>
+                                  {c.name && <span class="c-name">{`${c.name}: `}</span>}
+                                  <span class="c-value">{c.text}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span class="muted">{t.table.none}</span>
+                    )}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
+        </div>
+      )}
+      {nonDefences.length > 0 && (
+        <aside class="warn" aria-labelledby={`${idBase}-nd`}>
+          <h4 class="warn-h" id={`${idBase}-nd`}>
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path d="M8 1.5 15 14H1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+              <path d="M8 6v3.6M8 11.2v.9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            {p.nonDefences}
+          </h4>
+          <p class="small">{p.nonDefencesLead}</p>
+          <ul class="plain measures">
+            {nonDefences.map((n) => (
+              <li>
+                <p>
+                  <strong>{t.nonDefences[n.type].name}:</strong>{' '}{n.note}
+                </p>
+                <p class="small muted">{t.nonDefences[n.type].why}</p>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
+      {rule && (
+        <p class="small muted">
+          {p.rule}{' '}<a href="/methodology/#impact">{p.ruleLink}</a>
+        </p>
+      )}
+    </section>
+  )
+}
+
+{
+  sec2 && (
+    <section class="sec" aria-labelledby={`${idBase}-mig`}>
+      <h3 class="sec-h" id={`${idBase}-mig`}>
+        {p.sections.migration}
+      </h3>
+      {show.has('migration.status') && (
+        <div class="mig">
+          <MigrationSteps stage={v.migration.stage} />
+          {idx >= 0 && (
+            <span class="mig-step" aria-hidden="true">
+              {t.migration.stepOf(idx + 1, MIGRATION_STAGES.length)}
+            </span>
+          )}
+          <span class="mig-updated">
+            {p.updated}{' '}
+            <time class="num" datetime={v.migration.updatedAt}>
+              {date(v.migration.updatedAt, L)}
+            </time>
+          </span>
+        </div>
+      )}
+      {migKv && (
+      <dl class="kv">
+        {show.has('migration.target') && target && (
+          <div class="wide">
+            <dt>{p.target}</dt>
+            <dd>{target}</dd>
+          </div>
+        )}
+        {show.has('migration.note') && v.migration.note && (
+          <div class="wide">
+            <dt>{p.migrationNote}</dt>
+            <dd class="note">{v.migration.note}</dd>
+          </div>
+        )}
+        {show.has('upgradeability') && (
+          <div class="wide">
+            <dt>{p.upgradeability}</dt>
+            <dd class="inline">
+              {v.upgradeability === 'immutable' ? (
+                <>
+                  <RiskTag level="immutable" size="sm" describe={false} />
+                  <span class="small muted">{t.risk.immutable.tip}</span>
+                </>
+              ) : (
+                <span>{t.upgradeability[v.upgradeability]}</span>
+              )}
+            </dd>
+          </div>
+        )}
+      </dl>
+      )}
+    </section>
+  )
+}
+
+{
+  sec3 && (
+    <section class="sec" aria-labelledby={`${idBase}-tech`}>
+      <h3 class="sec-h" id={`${idBase}-tech`}>
+        {p.sections.tech}
+      </h3>
+      {techFields && (
+        <dl class="kv">
+          {show.has('summary') && (
+            <div class="wide">
+              <dt>{p.what}</dt>
+              <dd class="lede">{v.summary}</dd>
+            </div>
+          )}
+          {show.has('usage') && (
+            <div>
+              <dt>{p.usage}</dt>
+              <dd class="inline">
+                <UsageIcon usage={v.usage} size={16} />
+                {t.usages[v.usage].name}
+              </dd>
+            </div>
+          )}
+          {show.has('location') && (
+            <div>
+              <dt>{p.location}</dt>
+              <dd>{t.locations[v.location]}</dd>
+            </div>
+          )}
+          {show.has('checks') && (
+            <div>
+              <dt>{p.checks}</dt>
+              <dd>{t.checks[v.checks]}</dd>
+            </div>
+          )}
+          {show.has('proofSystem') && (
+            <div>
+              <dt>{p.proofSystem}</dt>
+              <dd>{v.proofSystem ? proofSystemName(v.proofSystem, t) : <span class="muted">{t.table.none}</span>}</dd>
+            </div>
+          )}
+          {show.has('trustedSetup') && v.trustedSetup && (
+            <div>
+              <dt>{p.trustedSetup}</dt>
+              <dd>
+                <a href={`/components/setups/${v.trustedSetup}/`}>{setupName(v.trustedSetup)}</a>
+              </dd>
+            </div>
+          )}
+          {show.has('submitter') && (
+            <div>
+              <dt>{p.submitter}</dt>
+              <dd>{t.submitters[v.submitter]}</dd>
+            </div>
+          )}
+          {show.has('status') && (
+            <div>
+              <dt>{p.status}</dt>
+              <dd>{t.statuses[v.status]}</dd>
+            </div>
+          )}
+          {show.has('contracts') && (
+            <div class="wide">
+              <dt>{p.contracts}</dt>
+              <dd>
+                {v.contracts.length > 0 ? (
+                  <ul class="plain contracts">
+                    {v.contracts.map((c) => {
+                      const url = explorerUrl(c.chain, c.address);
+                      return (
+                        <li>
+                          <span class="chain">{chainName(c.chain, t)}</span>
+                          {url ? (
+                            <a href={url} rel="noopener noreferrer" title={c.address}>
+                              <code>{shortAddress(c.address)}</code>
+                            </a>
+                          ) : (
+                            <code title={c.address}>{shortAddress(c.address)}</code>
+                          )}
+                          {c.label && <span class="muted"> {c.label}</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <span class="muted">
+                    {v.location === 'chain-native' || v.location === 'offchain-software' ? p.noContractNeeded : p.noContracts}
+                  </span>
+                )}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {stack && (
+        <div class="shared">
+          <h4 class="sub-h">{q.shared.heading}</h4>
+          <div class="grid shared-grid">
+            <div class="stack-col">
+              <Stack row={row} links={data.links} estimates={data.estimates} column />
+            </div>
+            <div class="col">
+              <p class="small">{p.sharedLead}</p>
+              {links.children.length > 0 && (
+                <dl class="facts">
+                  <div>
+                    <dt>{p.downstream}</dt>
+                    <dd>
+                      <ul class="plain">
+                        {links.children.map((r) => (
+                          <li class="link-row">
+                            <ProjectIcon id={r.project.id} name={r.project.name} size={18} />
+                            <a href={href(r)}>{linkText(r)}</a>
+                          </li>
+                        ))}
+                      </ul>
+                    </dd>
+                  </div>
+                </dl>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+{
+  value && (
+    <section class="sec" aria-labelledby={`${idBase}-value`}>
+      <h3 class="sec-h" id={`${idBase}-value`}>
+        {p.sections.value}
+      </h3>
+      <p class="now">
+        <span class="kicker">{p.latestValue}</span>
+        <UsdValue row={row} />
+        {row.reading && (
+          <span class="small muted">
+            {`${p.asOf} ${dateTimeUtc(row.reading.asOf, L, t.time.utc)} · ${p.source}: ${t.sources[v.exposure.source]}`}
+          </span>
+        )}
+      </p>
+      <Figure title={p.historyDaily} caption={value.captions} method="/methodology/#charts" level={4}>
+        <AreaChart
+          id={`history-${idBase}`}
+          points={value.points}
+          layers={[{ label: v.name, tone: 'one' }]}
+          markers={value.markers}
+          ranges={SITE.chartRanges}
+          height={170}
+          ariaLabel={`${p.history}: ${chartLabel}`}
+        />
+      </Figure>
+    </section>
+  )
+}
+
+{
+  evidence.length > 0 && (
+    <section class="sec" aria-labelledby={`${idBase}-ev`}>
+      <h3 class="sec-h" id={`${idBase}-ev`}>
+        {p.sections.evidence}
+      </h3>
+      <ul class="plain evidence">
+        {evidence.map((e) => (
+          <li>
+            <a href={e.url} rel="noopener noreferrer">
+              {e.title}
+            </a>
+            {e.date && <span class="muted"> · {date(e.date, L)}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+<style>
+  .sec {
+    display: grid;
+    gap: 16px;
+    padding-top: 22px;
+  }
+  .sec + .sec {
+    margin-top: 22px;
+    border-top: 1px solid var(--line);
+  }
+  .sec-h {
+    font-size: 1.0625rem;
+    font-weight: 720;
+    letter-spacing: -0.005em;
+  }
+  .sub-h {
+    font-size: 0.9375rem;
+    font-weight: 700;
+  }
+  .impact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px 12px;
+    max-width: 80ch;
+    font-size: 0.9375rem;
+    line-height: 1.5rem;
+    color: var(--text-2);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 40px;
+    align-items: start;
+  }
+  .shared-grid {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+  .shared {
+    display: grid;
+    gap: 12px;
+    margin-top: 6px;
+  }
+  .col {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+  }
+  .lede {
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+  .stack-col {
+    max-width: 420px;
+  }
+  dl {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    margin: 0;
+  }
+  dl.pairs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+  }
+  dt {
+    font-size: 0.875rem;
+    font-weight: 650;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  dd {
+    margin: 0;
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+    font-size: 0.9375rem;
+  }
+  dd.inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  /* Label beside value, two pairs to a row; long values take the full row. */
+  dl.kv {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 40px;
+  }
+  .kv > div {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    gap: 4px 16px;
+    align-items: baseline;
+  }
+  .kv > .wide {
+    grid-column: 1 / -1;
+  }
+  .kv dt {
+    margin-bottom: 0;
+  }
+  .kv .lede,
+  .kv .note {
+    max-width: 75ch;
+  }
+  .small {
+    font-size: 0.875rem;
+  }
+  .plain {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .measures {
+    gap: 12px;
+  }
+  .evidence {
+    gap: 6px;
+    font-size: 0.9375rem;
+  }
+  /* The two tests for each safeguard: the answer in words, with a colour cue. */
+  .criteria {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    font-size: 0.8125rem;
+  }
+  .c-name {
+    color: var(--muted);
+  }
+  .c-value {
+    font-weight: 650;
+  }
+  .c-yes .c-value {
+    color: var(--ok);
+  }
+  .c-no .c-value {
+    color: var(--accent);
+  }
+  .c-unset .c-value {
+    font-weight: 450;
+    font-style: italic;
+    color: var(--muted);
+  }
+  /* "Looks like a safeguard, but is not": a warning, set apart from the real safeguards. */
+  .warn {
+    display: grid;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--stale);
+    border-left-width: 4px;
+    border-radius: var(--radius);
+    background: var(--stale-bg);
+  }
+  .warn-h {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--stale);
+  }
+  .warn .measures {
+    font-size: 0.9375rem;
+  }
+  .warn .small:not(.muted) {
+    color: var(--text-2);
+  }
+  .mig {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    background: var(--bg);
+    font-size: 0.875rem;
+  }
+  .mig :global(.steps) {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .mig :global(.steps .label) {
+    font-size: 0.875rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .mig-step,
+  .mig-updated {
+    color: var(--text-2);
+  }
+  .now {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+  }
+  .now :global(.amount) {
+    font-size: 1.75rem;
+    font-weight: 780;
+  }
+  .link-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .contracts li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+  .chain {
+    font-size: 0.8125rem;
+    color: var(--muted);
+    min-width: 4.5rem;
+  }
+  @media (max-width: 860px) {
+    .grid,
+    .shared-grid,
+    dl.kv {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 440px) {
+    dl.pairs,
+    .kv > div {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

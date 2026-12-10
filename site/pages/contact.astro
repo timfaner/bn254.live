@@ -1,0 +1,100 @@
+---
+/**
+ * Contact: the maintainer's email, the GitHub repository and X, from
+ * SITE.contact, plus a note for project teams sending migration updates.
+ */
+import Base from '../layouts/Base.astro';
+import { getStrings } from '../i18n';
+import { SITE } from '../config';
+
+const t = getStrings(Astro.currentLocale);
+const c = t.contact;
+const ext = t.site.footer.external;
+const { email, github, x } = SITE.contact;
+const handle = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+
+const channels = [
+  { key: 'email', ...c.email, href: `mailto:${email}`, label: email, external: false },
+  { key: 'github', ...c.github, href: github, label: handle(github), external: true },
+  { key: 'x', ...c.x, href: x, label: `@${x.replace(/\/$/, '').split('/').pop()}`, external: true },
+];
+---
+
+<Base title={c.pageTitle} description={c.metaDescription}>
+  <div class="wrap page-head">
+    <h1>{c.title}</h1>
+    <p>{c.intro}</p>
+  </div>
+
+  <div class="wrap body">
+    <ul class="channels" aria-label={c.channelsLabel}>
+      {
+        channels.map((ch) => (
+          <li class="panel channel">
+            <h2>{ch.name}</h2>
+            <p class="addr">
+              <a href={ch.href} rel={ch.external ? 'noopener noreferrer' : undefined}>
+                {ch.label}
+                {ch.external && <span aria-hidden="true"> {ext}</span>}
+              </a>
+            </p>
+            <p class="note">{ch.note}</p>
+          </li>
+        ))
+      }
+    </ul>
+
+    <section class="panel team" aria-labelledby="team-h">
+      <h2 id="team-h">{c.teamTitle}</h2>
+      <p set:html={c.teamHtml} />
+    </section>
+  </div>
+</Base>
+
+<style>
+  .body {
+    display: grid;
+    gap: clamp(16px, 2.4vw, 24px);
+    padding-top: clamp(24px, 4vw, 40px);
+  }
+  .channels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: clamp(12px, 2vw, 20px);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .channel {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+  }
+  h2 {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .addr {
+    font-size: 1.125rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .note {
+    font-size: 0.9375rem;
+    color: var(--text-2);
+  }
+  .team h2 {
+    font-size: 1.125rem;
+    letter-spacing: -0.01em;
+    text-transform: none;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+  .team p {
+    max-width: 72ch;
+    color: var(--text-2);
+  }
+</style>

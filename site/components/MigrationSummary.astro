@@ -1,10 +1,10 @@
 ---
 /**
- * Count and value share at each of the seven migration stages (counted verifiers).
- * `summary` (the overview) draws it as a panel titled with its conclusion
- * and one bar of value by stage, with a link to the projects page; the full
- * ladder is on the projects page, with an optional "action" slot under its
- * lead (the projects page puts the team call-to-action there).
+ * The migration ladder: how many verifiers holding value stand at each of
+ * the seven stages and their share of the value, then notes on verifiers
+ * with no known stage and on immutable ones. Body only: the projects page
+ * puts it in its collapsed "Migration progress" part (#migration). An
+ * optional "action" slot sits under the lead (the team call-to-action).
  */
 import type { VerifierRow, MigrationSummary } from '@lib/aggregate';
 import { getStrings } from '../i18n';
@@ -14,77 +14,24 @@ interface Props {
   migration: MigrationSummary;
   /** Counted rows, to say why a stage has no figure. */
   rows: VerifierRow[];
-  summary?: boolean;
 }
-const { migration, rows, summary = false } = Astro.props;
+const { migration, rows } = Astro.props;
 const untrackedOnly = (index: number) =>
   rows.filter((r) => r.counted && r.stageIndex === index).every((r) => r.status === 'untracked');
 const t = getStrings(Astro.currentLocale);
 const L = t.locale;
 const m = t.migration;
 const n = migration.stages.length;
-// The overview's bar: stages holding value, then value with no known stage.
-const segments = [
-  ...migration.stages
-    .filter((s) => s.readings > 0 && (s.usdShare ?? 0) > 0)
-    .map((s) => ({ key: `s${s.index}`, name: t.stages[s.stage].name, step: s.index + 1, share: s.usdShare!, done: s.index === n - 1 })),
-  ...(migration.unknown.readings > 0 && (migration.unknown.usdShare ?? 0) > 0
-    ? [{ key: 'unknown', name: m.unknownStage, step: null, share: migration.unknown.usdShare!, done: false }]
-    : []),
-];
 ---
 
-<section
-  class:list={summary ? ['panel', 'in-panel'] : ['section', 'wrap']}
-  id="migration"
-  aria-labelledby="migration-title"
->
-  {
-    summary ? (
-      <div class="panel-head">
-        <div>
-          <h2 id="migration-title">{m.summaryTitle(migration.completed.count, percent(migration.completed.usdShare, L))}</h2>
-          <p class="panel-lead">
-            {m.rule} <a href="/methodology/#stages">{m.stagesLink}</a>
-          </p>
-        </div>
-        <a href="/projects/#verifiers">{m.projectsLink}</a>
-      </div>
-    ) : (
-      <div class="section-head">
-        <h2 id="migration-title">{m.title}</h2>
-        <p>
-          {m.intro} {m.rule} <a href="/methodology/#stages">{m.stagesLink}</a>
-        </p>
-        <slot name="action" />
-      </div>
-    )
-  }
+<div class="migration">
+  <div class="lead">
+    <p>
+      {m.intro} {m.rule} <a href="/methodology/#stages">{m.stagesLink}</a>
+    </p>
+    <slot name="action" />
+  </div>
 
-  {
-    summary ? (
-      <div class="bar-wrap">
-        <div class="bar" aria-hidden="true">
-          {segments.map((g) => (
-            <span
-              class:list={['seg', g.key, { done: g.done, unknown: g.step === null }]}
-              style={`flex-grow: ${g.share}`}
-              title={`${g.name}: ${percent(g.share, L)}`}
-            />
-          ))}
-        </div>
-        <ul class="bar-legend">
-          {segments.map((g) => (
-            <li>
-              <span class:list={['swatch', g.key, { done: g.done, unknown: g.step === null }]} aria-hidden="true" />
-              {g.step !== null && <span class="muted num">{m.stepOf(g.step, n)}:</span>}
-              <span class="name">{g.name}</span>
-              <span class="num">{m.ofValue(percent(g.share, L))}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    ) : (
   <ol class="ladder">
     {
       migration.stages.map((s) => (
@@ -103,11 +50,9 @@ const segments = [
       ))
     }
   </ol>
-    )
-  }
 
   {
-    !summary && migration.unknown.count > 0 && (
+    migration.unknown.count > 0 && (
       <p class="immutable-note">{m.unknownNote(
           migration.unknown.count,
           migration.unknown.readings > 0 ? percent(migration.unknown.usdShare, L) : null,
@@ -123,60 +68,17 @@ const segments = [
         )}</p>
     )
   }
-</section>
+</div>
 
 <style>
-  .bar {
-    display: flex;
-    height: 14px;
-    gap: 2px;
-    border-radius: 999px;
-    overflow: hidden;
-    background: var(--track);
+  .lead {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 16px;
+    max-width: 80ch;
   }
-  .seg,
-  .swatch {
-    background: var(--text-2);
-  }
-  .seg.s0,
-  .swatch.s0 {
-    background: var(--accent);
-  }
-  .seg.s1,
-  .swatch.s1 {
-    background: color-mix(in srgb, var(--accent) 55%, var(--text-2));
-  }
-  .seg.done,
-  .swatch.done {
-    background: var(--ok);
-  }
-  .seg.unknown,
-  .swatch.unknown {
-    background: var(--line-strong);
-  }
-  .bar-legend {
-    list-style: none;
-    margin: 12px 0 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 22px;
-    font-size: 0.9375rem;
-  }
-  .bar-legend li > * + * {
-    margin-left: 6px;
-  }
-  .bar-legend .num {
-    white-space: nowrap;
-  }
-  .swatch {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
-  }
-  .bar-legend .name {
-    font-weight: 650;
+  .lead p {
+    color: var(--text-2);
   }
   .ladder {
     list-style: none;
@@ -191,14 +93,11 @@ const segments = [
     grid-template-rows: auto auto 1fr auto;
     gap: 2px;
     padding: 12px 12px 14px;
-    background: var(--surface);
+    background: var(--bg);
     border: 1px solid var(--line);
     border-top: 3px solid var(--text-2);
     border-radius: var(--radius);
     min-height: 128px;
-  }
-  .in-panel .stage {
-    background: var(--bg);
   }
   .stage:first-child {
     border-top-color: var(--accent);

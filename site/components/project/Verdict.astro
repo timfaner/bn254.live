@@ -1,0 +1,251 @@
+---
+/**
+ * The summary box under a project's title: (a) what is at stake, as a USD
+ * figure or, without one, as what a break would lose; (b) the risk level
+ * with upgradeability; (c) migration progress; (d) one conclusion composed
+ * from the `project.verdict` templates in site/i18n/en.ts (worst impact x
+ * immutability x least advanced stage), never written per project. The call
+ * for status updates closes the box.
+ */
+import type { ProjectSummary } from '@lib/aggregate';
+import { MIGRATION_STAGES } from '@schema/registry';
+import RiskTag from '../RiskTag.astro';
+import InfoTip from '../InfoTip.astro';
+import MigrationSteps from '../MigrationSteps.astro';
+import SubmitUpdate from '../projects/SubmitUpdate.astro';
+import { getStrings } from '../../i18n';
+import { date, usdCompact, usdFull } from '../../utils/format';
+import { mitigationName } from '../../utils/names';
+import { lastStatusUpdate, stageAt, valueState } from '../../utils/projects';
+import { verdictInputs } from '../../utils/project-detail';
+
+interface Props {
+  summary: ProjectSummary;
+}
+const { summary } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const p = t.project;
+const ps = t.projects;
+const vt = p.verdict;
+
+const state = valueState(summary);
+const v = verdictInputs(summary.rows);
+const money = summary.level !== 'non-tvl';
+const distinct = <T,>(xs: T[]) => [...new Set(xs)];
+
+// (a) Without a USD figure: what a break would lose, and whose it is.
+const stakeKinds = distinct(v.considered.map((r) => t.lossKinds[r.verifier.loss.kind].name));
+const stakeOwners = distinct(v.considered.map((r) => t.lossOwners[r.verifier.loss.owner]));
+
+// (b) Upgradeability, unless the Immutable tag already says it for every verifier.
+const allImmutable = v.immutableCount === v.considered.length;
+const upgradeText = allImmutable
+  ? null
+  : v.upgradeability.length === 1
+    ? t.upgradeability[v.upgradeability[0]!.value]
+    : p.upgradeMixed(v.upgradeability);
+
+// (c) Least advanced known stage, as in the project list.
+const stage = stageAt(summary.stageIndex);
+const updated = lastStatusUpdate(v.considered);
+
+// (d) The conclusion.
+const claim =
+  state === 'migrated'
+    ? vt.migrated
+    : v.impact === 'direct'
+      ? vt.direct(v.directUsd !== null ? usdCompact(v.directUsd, L) : vt.stake[v.lossKind])
+      : v.impact === 'guarded'
+        ? vt.guarded(v.safeguards.length > 0 ? v.safeguards.map((m) => mitigationName(m, t)).join(', ') : null)
+        : vt.unaffected;
+const sentence =
+  state === 'migrated' || v.impact === 'unaffected'
+    ? vt.alone(claim)
+    : allImmutable
+      ? vt.and(claim, vt.immutable(money))
+      : v.immutableCount > 0
+        ? vt.and(claim, vt.someImmutable(v.immutableCount, v.considered.length, money))
+        : vt.then(claim, vt.stage[stage]);
+---
+
+<section class="verdict" aria-label={p.summaryLabel}>
+  <div class="facts">
+    <div class="fact stake">
+      {
+        state === 'usd' ? (
+          <>
+            <span class="kicker">
+              {p.value}
+              <InfoTip text={t.terms.dependenceTip} />
+            </span>
+            <span class="value-line">
+              <span class="num big" title={usdFull(summary.usd, L)}>
+                {usdCompact(summary.usd, L)}
+              </span>
+              {summary.missing > 0 && <InfoTip text={t.terms.untrackedTip(summary.missing)} />}
+            </span>
+          </>
+        ) : (
+          <>
+            <span class="kicker">{p.atStake}</span>
+            <span class="object">{stakeKinds.join(', ')}</span>
+            <span class="sub">
+              {stakeOwners.join(', ')}
+              {state !== 'non-tvl' && (
+                <span class="flag-line">
+                  <span class:list={['flag', { 'flag-ok': state === 'migrated' }]}>
+                    {state === 'migrated' ? t.table.migrated : state === 'untracked' ? t.table.untracked : t.table.missing}
+                  </span>
+                  <InfoTip
+                    text={state === 'migrated' ? ps.migratedTip : state === 'untracked' ? ps.untrackedTip : ps.missingTip}
+                  />
+                </span>
+              )}
+            </span>
+            {state === 'non-tvl' && (
+              <span class="sub">{`${p.usesFor}: ${summary.usages.map((u) => t.usages[u].name).join(', ')}`}</span>
+            )}
+          </>
+        )
+      }
+    </div>
+
+    <div class="fact">
+      <span class="kicker">{p.riskLevel}</span>
+      <span class="tags">
+        <RiskTag level={summary.level} />
+        {v.immutableCount > 0 && <RiskTag level="immutable" />}
+      </span>
+      {upgradeText && <span class="sub">{`${p.upgradeability}: ${upgradeText}`}</span>}
+    </div>
+
+    <div class="fact">
+      <span class="kicker">{v.stagesDiffer ? p.migrationLeast : p.migration}</span>
+      <MigrationSteps stage={stage} />
+      <span class="sub">
+        {summary.stageIndex >= 0 && (
+          <span aria-hidden="true">{`${t.migration.stepOf(summary.stageIndex + 1, MIGRATION_STAGES.length)} · `}</span>
+        )}
+        {updated && (
+          <>
+            {p.lastUpdate}{' '}
+            <time class="num" datetime={updated}>
+              {date(updated, L)}
+            </time>
+          </>
+        )}
+      </span>
+    </div>
+  </div>
+
+  <p class="conclusion">{sentence}</p>
+
+  <div class="cta">
+    <SubmitUpdate projectId={summary.project.id} />
+  </div>
+</section>
+
+<style>
+  .verdict {
+    margin-top: 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .fact {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 8px;
+    padding: 18px 20px;
+    min-width: 0;
+  }
+  .fact + .fact {
+    border-left: 1px solid var(--line);
+  }
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .value-line {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .big {
+    font-size: 2rem;
+    font-weight: 780;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .object {
+    font-size: 1.25rem;
+    font-weight: 720;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .flag-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .fact :global(.steps) {
+    width: 100%;
+    max-width: 16rem;
+  }
+  .fact :global(.steps .label) {
+    font-size: 0.9375rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .conclusion {
+    padding: 16px 20px;
+    border-top: 1px solid var(--line);
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    font-weight: 560;
+    max-width: 80ch;
+  }
+  .cta {
+    padding: 12px 20px;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+  }
+  @media (max-width: 760px) {
+    .facts {
+      grid-template-columns: 1fr;
+    }
+    .fact + .fact {
+      border-left: 0;
+      border-top: 1px solid var(--line);
+    }
+    .fact {
+      padding: 14px 16px;
+    }
+    .conclusion,
+    .cta {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+  }
+</style>

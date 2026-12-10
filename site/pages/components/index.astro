@@ -1,51 +1,164 @@
 ---
 /**
  * The shared stack: the building blocks several projects share, and which
- * projects share each one. Four groupings, each card listing its projects
- * with their risk level and value over the verifiers concerned (lib/stack.ts):
- *   #components     shared components (registry/components), by kind
+ * projects share each one. Under the introduction, share bars (ShareBar)
+ * split the total and the verifiers over the blocks of each grouping. Then
+ * four groupings, each card listing its projects with their risk level and
+ * value over the verifiers concerned (lib/stack.ts), and the two status
+ * slots (upgrade leverage, upstream status; lib/stack-view.ts):
+ *   #components     shared components (registry/components); titles link
+ *                   to /components/<id>/
  *   #setups         trusted setups, then the reliance tree
- *                   (BN254 -> setup -> components -> verifiers);
- *                   /setups redirects here (astro.config.mjs)
+ *                   (BN254 -> setup -> components -> verifiers); titles link
+ *                   to /components/setups/<id>/; /setups redirects here
+ *                   (astro.config.mjs)
  *   #proof-systems  the scheme each verifier checks (Verifier.proofSystem)
  *   #where          where verification runs (Verifier.location; contracts' chains)
- * A component or group has no value of its own: its figure follows the
- * headline rules over its verifiers, each counted once, already in the total.
+ * Proof-system and location cards have no page of their own: their titles
+ * are plain text.
+ *
+ * In each grouping, cards are sorted by value, then verifiers, then projects
+ * (compareBlocks); blocks below the tier rule (blockTier) go in a compact
+ * "Smaller blocks" group under the full cards. Anchors kept for links from
+ * other pages: #component-<id>, #trusted-setup-<id>, #proof-system-<key>,
+ * #where-<location>, and the tree's #setup-<id>.
+ *
+ * A block has no value of its own: its figure follows the headline rules
+ * over its verifiers, each counted once, already in the total.
  */
 import Base from '../../layouts/Base.astro';
 import RelianceTree from '../../components/RelianceTree.astro';
 import StackCard from '../../components/docs/StackCard.astro';
-import AppList from '../../components/docs/AppList.astro';
-import { componentGroups } from '@lib/aggregate';
-import { byLocation, byProofSystem, chainCounts, stackGroup } from '@lib/stack';
+import ShareBar from '../../components/docs/ShareBar.astro';
+import Chains from '../../components/docs/Chains.astro';
+import { byLocation, byProofSystem, chainCounts, stackGroup, type StackGroup } from '@lib/stack';
+import {
+  shareRow,
+  splitTiers,
+  upgradeLeverage,
+  upstreamStatus,
+  type BlockKind,
+  type UpgradeLeverage,
+  type UpstreamStatus,
+} from '@lib/stack-view';
+import type { Component } from '@schema/registry';
 import { getData } from '../../utils/data';
 import { getStrings } from '../../i18n';
 import { firstSentence } from '../../utils/format';
-import { chainName, proofSystemName, setupName } from '../../utils/names';
+import { proofSystemName, setupName } from '../../utils/names';
 
 const t = getStrings(Astro.currentLocale);
 const c = t.components;
 const tr = t.setups;
 const { dashboard: d } = getData();
 
-const kinds = componentGroups(d.components).map((g) => ({
-  kind: g.kind,
-  cards: g.summaries.map((s) => ({ s, group: stackGroup(s.component.id, s.users) })),
+/** One card's props, whatever the grouping. */
+interface Card {
+  id: string;
+  title: string;
+  href?: string;
+  kicker: string;
+  note?: string;
+  group: StackGroup;
+  leverage: UpgradeLeverage;
+  upstream: UpstreamStatus;
+  chains?: { chain: string; count: number }[];
+}
+const status = (kind: BlockKind, component?: Component) => ({
+  leverage: upgradeLeverage(kind, component),
+  upstream: upstreamStatus(kind, component),
+});
+
+const componentCards: Card[] = d.components.map((s) => ({
+  id: `component-${s.component.id}`,
+  title: s.component.name,
+  href: `/components/${s.component.id}/`,
+  kicker: t.componentKinds[s.component.kind],
+  note: firstSentence(s.component.description ?? s.component.summary),
+  group: stackGroup(s.component.id, s.users),
+  ...status('component', s.component),
 }));
-const setups = d.trustedSetups.map((g) => ({ g, group: stackGroup(g.id, g.rows) }));
-const sharedSetups = setups.filter((x) => x.g.shared);
-const ownSetups = setups.filter((x) => !x.g.shared);
+const setupCards: Card[] = d.trustedSetups.map((g) => ({
+  id: `trusted-setup-${g.id}`,
+  title: setupName(g.id),
+  href: `/components/setups/${g.id}/`,
+  kicker: c.kicker.setup,
+  group: stackGroup(g.id, g.rows),
+  ...status('trusted-setup'),
+}));
 const proofs = byProofSystem(d.rows);
+const proofCards: Card[] = proofs.map((g) => ({
+  id: `proof-system-${g.key}`,
+  title: proofSystemName(g.key, t),
+  kicker: c.kicker.proofSystem,
+  group: g,
+  ...status('proof-system'),
+}));
 const where = byLocation(d.rows);
+const whereCards: Card[] = where.map((g) => ({
+  id: `where-${g.key}`,
+  title: c.locations[g.key].name,
+  kicker: c.kicker.location,
+  note: c.locations[g.key].note,
+  group: g,
+  chains: chainCounts(g.rows),
+  ...status('location'),
+}));
+
+const sections = [
+  { id: 'components', title: c.sections.components.title, lead: c.sections.components.lead, cards: componentCards },
+  { id: 'setups', title: tr.title, cards: setupCards },
+  { id: 'proof-systems', title: c.sections.proofSystems.title, lead: c.sections.proofSystems.lead, cards: proofCards },
+  { id: 'where', title: c.sections.where.title, lead: c.sections.where.lead, cards: whereCards },
+].map((s) => ({ ...s, ...splitTiers(s.cards, (x) => x.group) }));
 
 const nav = [
-  { id: 'components', label: c.nav.components, n: d.components.length },
-  { id: 'setups', label: c.nav.setups, n: setups.length },
-  { id: 'proof-systems', label: c.nav.proofSystems, n: proofs.length },
-  { id: 'where', label: c.nav.where, n: where.length },
+  { id: 'components', label: c.nav.components, n: componentCards.length },
+  { id: 'setups', label: c.nav.setups, n: setupCards.length },
+  { id: 'proof-systems', label: c.nav.proofSystems, n: proofCards.length },
+  { id: 'where', label: c.nav.where, n: whereCards.length },
 ];
-/** The ⓘ on "verifiers" goes on the first card that has any. */
-const firstWithRows = kinds.flatMap((k) => k.cards).find((x) => x.group.rows.length > 0)?.s.component.id;
+
+const names = (cards: Card[], key: (x: Card) => string) => Object.fromEntries(cards.map((x) => [key(x), x.title]));
+const shareRows = [
+  {
+    id: 'components',
+    label: c.nav.components,
+    noneLabel: c.share.none.components,
+    share: shareRow(
+      d.rows,
+      d.components.map((s) => ({ key: s.component.id, rows: s.users })),
+    ),
+    names: Object.fromEntries(d.components.map((s) => [s.component.id, s.component.name])),
+  },
+  {
+    id: 'setups',
+    label: c.nav.setups,
+    noneLabel: c.share.none.setups,
+    share: shareRow(
+      d.rows,
+      d.trustedSetups.map((g) => ({ key: g.id, rows: g.rows })),
+    ),
+    names: names(setupCards, (x) => x.group.key),
+  },
+  {
+    id: 'proof-systems',
+    label: c.nav.proofSystems,
+    noneLabel: c.share.none.proofSystems,
+    share: shareRow(d.rows, proofs),
+    names: names(proofCards, (x) => x.group.key),
+  },
+  {
+    id: 'where',
+    label: c.nav.where,
+    noneLabel: c.share.none.where,
+    share: shareRow(d.rows, where),
+    names: names(whereCards, (x) => x.group.key),
+  },
+];
+
+/** The ⓘ on "verifiers" goes on the first full card that has any. */
+const firstWithRows = sections.flatMap((s) => s.major).find((x) => x.group.rows.length > 0)?.id;
 ---
 
 <Base title={c.pageTitle} description={c.metaDescription}>
@@ -68,125 +181,66 @@ const firstWithRows = kinds.flatMap((k) => k.cards).find((x) => x.group.rows.len
     </nav>
   </div>
 
+  <div class="wrap summary">
+    {d.rows.length > 0 && <ShareBar rows={shareRows} />}
+    <p class="key">{c.slots.key}</p>
+  </div>
+
   <div class="wrap sections">
-    <section id="components" class="block" aria-labelledby="components-title">
-      <div class="section-head">
-        <h2 id="components-title">{c.sections.components.title}</h2>
-        <p>{c.sections.components.lead}</p>
-      </div>
-      {
-        kinds.map((k) => (
-          <div class="kind" id={`kind-${k.kind}`}>
-            <h3 class="sub">{c.kinds[k.kind]}</h3>
-            {k.cards.length === 0 ? (
-              <p class="muted">{c.empty}</p>
-            ) : (
-              <div class="grid">
-                {k.cards.map(({ s, group }) => (
-                  <StackCard
-                    id={`component-${s.component.id}`}
-                    title={s.component.name}
-                    href={`/components/${s.component.id}/`}
-                    note={firstSentence(s.component.description ?? s.component.summary)}
-                    group={group}
-                    verifierTip={s.component.id === firstWithRows}
-                  />
-                ))}
+    {
+      sections.map((s) => (
+        <section id={s.id} class="block" aria-labelledby={`${s.id}-title`}>
+          <div class="section-head">
+            <h2 id={`${s.id}-title`}>{s.title}</h2>
+            {s.id === 'setups' ? (
+              <div class="intro">
+                <p>{tr.introShort}</p>
+                <details class="fold">
+                  <summary>{tr.introMoreLabel}</summary>
+                  {tr.introMore.map((para) => (
+                    <p>{para}</p>
+                  ))}
+                </details>
               </div>
+            ) : (
+              <p>{s.lead}</p>
             )}
           </div>
-        ))
-      }
-    </section>
-
-    <section id="setups" class="block" aria-labelledby="setups-title">
-      <div class="section-head">
-        <h2 id="setups-title">{tr.title}</h2>
-        <p>{tr.intro}</p>
-      </div>
-      {
-        sharedSetups.length > 0 && (
-          <div class="kind">
-            <h3 class="sub">{tr.sharedTitle}</h3>
+          {s.cards.length === 0 && <p class="muted">{c.empty}</p>}
+          {s.major.length > 0 && (
             <div class="grid">
-              {sharedSetups.map(({ g, group }) => (
-                <StackCard
-                  id={`trusted-setup-${g.id}`}
-                  title={setupName(g.id)}
-                  kicker={tr.setupKind}
-                  group={group}
-                />
+              {s.major.map((x) => (
+                <StackCard {...x} verifierTip={x.id === firstWithRows}>
+                  {x.chains && x.chains.length > 0 && <Chains chains={x.chains} />}
+                </StackCard>
               ))}
             </div>
-          </div>
-        )
-      }
-      {
-        ownSetups.length > 0 && (
-          <div class="kind">
-            <h3 class="sub">{tr.ownTitle}</h3>
-            <ul class="own">
-              {ownSetups.map(({ g, group }) => (
-                <li id={`trusted-setup-${g.id}`}>
-                  <span class="own-name">{setupName(g.id)}</span>
-                  <AppList apps={group.apps} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )
-      }
-      <div class="kind tree panel">
-        <h3 class="sub">{tr.treeTitle}</h3>
-        <p class="tree-intro">{tr.treeIntro}</p>
-        <RelianceTree />
-      </div>
-    </section>
-
-    <section id="proof-systems" class="block" aria-labelledby="proof-systems-title">
-      <div class="section-head">
-        <h2 id="proof-systems-title">{c.sections.proofSystems.title}</h2>
-        <p>{c.sections.proofSystems.lead}</p>
-      </div>
-      <div class="grid">
-        {
-          proofs.map((g) => (
-            <StackCard id={`proof-system-${g.key}`} title={proofSystemName(g.key, t)} group={g} />
-          ))
-        }
-      </div>
-    </section>
-
-    <section id="where" class="block" aria-labelledby="where-title">
-      <div class="section-head">
-        <h2 id="where-title">{c.sections.where.title}</h2>
-        <p>{c.sections.where.lead}</p>
-      </div>
-      <div class="grid">
-        {
-          where.map((g) => {
-            const chains = chainCounts(g.rows);
-            return (
-              <StackCard id={`where-${g.key}`} title={c.locations[g.key].name} note={c.locations[g.key].note} group={g}>
-                {chains.length > 0 && (
-                  <p class="chains">
-                    <span class="kicker">{c.chains}</span>{' '}
-                    {chains.map((x, i) => (
-                      <>
-                        {i > 0 && <span aria-hidden="true"> · </span>}
-                        <span class="chain">
-                          {chainName(x.chain, t)} <span class="num muted">{x.count}</span>
-                        </span>
-                      </>
-                    ))}
-                  </p>
-                )}
-              </StackCard>
-            );
-          })
-        }
-      </div>
-    </section>
+          )}
+          {s.minor.length > 0 && (
+            <div class="minor">
+              <h3 class="sub">
+                {c.minorTitle} <span class="num">{s.minor.length}</span>
+              </h3>
+              <p class="minor-note">{c.minorNote}</p>
+              <div class="grid small">
+                {s.minor.map((x) => (
+                  <StackCard {...x} compact>
+                    {x.chains && x.chains.length > 0 && <Chains chains={x.chains} />}
+                  </StackCard>
+                ))}
+              </div>
+            </div>
+          )}
+          {s.id === 'setups' && (
+            <div class="kind tree panel">
+              <h3 class="sub">{tr.treeTitle}</h3>
+              <p class="tree-intro">{tr.treeIntro}</p>
+              <RelianceTree />
+            </div>
+          )}
+        </section>
+      ))
+    }
   </div>
 </Base>
 
@@ -222,6 +276,16 @@ const firstWithRows = kinds.flatMap((k) => k.cards).find((x) => x.group.rows.len
     color: var(--muted);
     font-weight: 500;
   }
+  .summary {
+    display: grid;
+    gap: 10px;
+    padding-bottom: clamp(28px, 4vw, 44px);
+  }
+  .key {
+    max-width: 80ch;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
   .sections {
     display: grid;
     gap: clamp(40px, 6vw, 64px);
@@ -237,6 +301,25 @@ const firstWithRows = kinds.flatMap((k) => k.cards).find((x) => x.group.rows.len
   .block > .section-head {
     margin-bottom: 0;
   }
+  .intro {
+    display: grid;
+    gap: 6px;
+  }
+  .fold {
+    font-size: 0.9375rem;
+    color: var(--text-2);
+  }
+  .fold summary {
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--link);
+    width: fit-content;
+  }
+  .fold p {
+    margin-top: 8px;
+    max-width: 72ch;
+  }
   .kind {
     display: grid;
     gap: 12px;
@@ -249,30 +332,28 @@ const firstWithRows = kinds.flatMap((k) => k.cards).find((x) => x.group.rows.len
     text-transform: uppercase;
     color: var(--muted);
   }
+  .sub .num {
+    font-weight: 500;
+    margin-left: 4px;
+  }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
     gap: 14px;
     align-items: start;
   }
-  .own {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-    gap: 4px 28px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .grid.small {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 10px;
   }
-  .own > li {
+  .minor {
     display: grid;
-    gap: 2px;
-    padding-top: 6px;
-    scroll-margin-top: 16px;
+    gap: 6px;
   }
-  .own-name {
-    font-size: 0.875rem;
-    font-weight: 650;
-    color: var(--text-2);
+  .minor-note {
+    font-size: 0.8125rem;
+    color: var(--fine);
+    margin-bottom: 4px;
   }
   .tree {
     gap: 8px;
@@ -286,16 +367,5 @@ const firstWithRows = kinds.flatMap((k) => k.cards).find((x) => x.group.rows.len
     max-width: 72ch;
     color: var(--text-2);
     font-size: 0.9375rem;
-  }
-  .chains {
-    font-size: 0.8125rem;
-    color: var(--text-2);
-    margin-top: 2px;
-  }
-  .chains .kicker {
-    font-size: 0.6875rem;
-  }
-  .chain {
-    white-space: nowrap;
   }
 </style>

@@ -1,0 +1,139 @@
+---
+/**
+ * The two status slots every block on the shared stack pages carries
+ * (lib/stack-view.ts): upgrade leverage (does an upgrade of the block carry
+ * the projects on it?) and upstream status (the block's own migration off
+ * BN254, with the date it was last checked). Each value's definition is its
+ * native tooltip, and is spelled out under it with `explain` (detail pages).
+ *
+ *   <StatusSlots leverage={upgradeLeverage('component', c)} upstream={upstreamStatus('component', c)} />
+ */
+import type { UpgradeLeverage, UpstreamStatus } from '@lib/stack-view';
+import { getStrings } from '../../i18n';
+import { date } from '../../utils/format';
+
+interface Props {
+  leverage: UpgradeLeverage;
+  upstream: UpstreamStatus;
+  /** Inline, one line per slot (compact cards). */
+  compact?: boolean;
+  /** Print each value's definition under it (detail pages). */
+  explain?: boolean;
+}
+const { leverage, upstream, compact = false, explain = false } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const s = t.components.slots;
+const upstreamValue = upstream === 'not-applicable' ? s.notApplicable : t.stages[upstream.stage].name;
+const upstreamDef = upstream === 'not-applicable' ? s.upstreamNone : t.stages[upstream.stage].def;
+const known = (v: string) => v !== 'not-recorded' && v !== 'not-applicable';
+---
+
+<dl class:list={['slots', { compact, explain }]}>
+  <div class="slot">
+    <dt>{s.leverage}</dt>
+    <dd>
+      <span class:list={['v', `lev-${leverage}`, { quiet: !known(leverage) }]} title={explain ? undefined : s.leverageDefs[leverage]}>
+        {leverage === 'shared' && <span class="dot" aria-hidden="true" />}
+        {s.leverageValues[leverage]}
+      </span>
+      {explain && <span class="def">{s.leverageDefs[leverage]}</span>}
+    </dd>
+  </div>
+  <div class="slot">
+    <dt>{s.upstream}</dt>
+    <dd>
+      <span class:list={['v', { quiet: upstream === 'not-applicable' }]} title={explain ? undefined : upstreamDef}>
+        {upstreamValue}
+        {upstream !== 'not-applicable' && <span class="when"> · {date(upstream.updatedAt, L)}</span>}
+      </span>
+      {explain && <span class="def">{upstreamDef}</span>}
+    </dd>
+  </div>
+</dl>
+
+<style>
+  .slots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+  }
+  .slot {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+  }
+  dt {
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .v {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 6px;
+    font-size: 0.875rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .v.quiet {
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .when {
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .dot {
+    align-self: center;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--link);
+  }
+  .def {
+    font-size: 0.8125rem;
+    color: var(--text-2);
+  }
+  .compact {
+    grid-template-columns: 1fr;
+    gap: 2px;
+    padding: 0;
+    background: none;
+  }
+  .compact .slot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+  .compact dt {
+    font-size: 0.625rem;
+    min-width: 8.5rem;
+  }
+  .compact .v {
+    font-size: 0.8125rem;
+  }
+  .explain {
+    gap: 12px 24px;
+    padding: 12px 14px;
+  }
+  @media (max-width: 520px) {
+    .slots:not(.compact) {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

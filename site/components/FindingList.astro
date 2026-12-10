@@ -1,20 +1,25 @@
 ---
 /**
- * Findings, newest first.
+ * The research timeline: findings newest first, grouped by year. Each entry
+ * is anchored by its id (the overview, chart markers and the cards at the
+ * top of the page link to /research/#<id>) and states its date, kind,
+ * title, estimate where it records one (with `*` when not peer reviewed),
+ * method (Finding.attack), review status, the source's own "in practice"
+ * text, summary and sources. At its foot, links to the entries it disputes,
+ * reviews, supports or responds to, and to those that do so to it
+ * (Finding.related, both directions from relatedLinks). Peer-reviewed
+ * entries have a solid rule; the rest a broken one.
  *
- * Full (the research timeline): grouped by year, each entry anchorable by
- * its id (the overview, chart markers and estimate cards link to
- * /research/#<id>), and stating its date, kind, title, estimate where the
- * entry records one (with `*` when not peer reviewed), method (Finding.attack), review status, the
- * source's own "in practice" text, summary and sources. Peer-reviewed
- * entries have a solid rule; the rest a broken one. `data-peer` lets the
- * page's CSS-only filter hide either side.
- *
- * Compact: a numbered list of titles linking to the timeline.
+ * Type filter: single-select chips (All, Bit estimates, Advisories,
+ * Peer-reviewed, Disputed; see findingFilters) with counts, in
+ * `?show=<filter>`. The chips need JavaScript and stay hidden without it,
+ * so every entry shows. A link to an entry the filter hides (a chart point,
+ * a card, a related link, the overview) shows all entries again.
  *
  * Registry text is rendered as text.
  */
 import type { Finding } from '@schema/findings';
+import { FINDING_FILTERS, findingFilters, relatedLinks } from '@lib/findings';
 import ReviewBadge from './ReviewBadge.astro';
 import Unreviewed from './Unreviewed.astro';
 import { getStrings } from '../i18n';
@@ -23,39 +28,64 @@ import { date } from '../utils/format';
 interface Props {
   /** Oldest first, as loaded; numbered in that order (the chart uses the same numbers). */
   findings: Finding[];
-  /** Show at most this many (newest). */
-  limit?: number;
-  full?: boolean;
   bannerId?: string | null;
 }
-const { findings, limit, full = false, bannerId = null } = Astro.props;
+const { findings, bannerId = null } = Astro.props;
 const t = getStrings(Astro.currentLocale);
 const L = t.locale;
 const r = t.research;
-const numbered = findings.map((f, i) => ({ f, n: i + 1 })).reverse();
-const shown = limit ? numbered.slice(0, limit) : numbered;
+const links = relatedLinks(findings);
+const numbered = findings
+  .map((f, i) => ({ f, n: i + 1, filters: findingFilters(f, links), related: links.get(f.id) ?? [] }))
+  .reverse();
+const counts = FINDING_FILTERS.map((id) => ({
+  id,
+  n: id === 'all' ? numbered.length : numbered.filter((e) => e.filters.includes(id)).length,
+}));
 
 /** Newest year first; entries newest first within it. */
-const years = [...new Set(shown.map(({ f }) => f.date.slice(0, 4)))].map((year) => {
-  const items = shown.filter(({ f }) => f.date.startsWith(year));
-  return {
-    year,
-    items,
-    peer: items.some(({ f }) => f.review === 'reviewed'),
-    other: items.some(({ f }) => f.review !== 'reviewed'),
-  };
-});
+const years = [...new Set(numbered.map(({ f }) => f.date.slice(0, 4)))].map((year) => ({
+  year,
+  items: numbered.filter(({ f }) => f.date.startsWith(year)),
+}));
 ---
 
-{
-  full ? (
-    <div class="timeline">
-      {years.map((y) => (
-        <section class="year" data-has-peer={String(y.peer)} data-has-other={String(y.other)} aria-label={y.year}>
+<div class="tl" data-timeline>
+  <div class="chips" role="group" aria-label={r.filter.label} data-chips hidden>
+    {
+      counts.map(({ id, n }) => (
+        <button
+          type="button"
+          class="chip"
+          data-filter={id}
+          aria-pressed={id === 'all' ? 'true' : 'false'}
+          title={r.filter.defs[id]}
+          disabled={n === 0 && id !== 'all'}
+        >
+          {r.filter.names[id]}
+          <span class="count num" aria-hidden="true">
+            {n}
+          </span>
+          <span class="sr-only">({r.filter.count(n)})</span>
+        </button>
+      ))
+    }
+  </div>
+  <p class="none" data-none hidden>
+    {r.filter.none}
+    <button type="button" class="linkish" data-show-all>
+      {r.filter.showAll}
+    </button>
+  </p>
+
+  <div class="timeline">
+    {
+      years.map((y) => (
+        <section class="year" aria-label={y.year}>
           <h3 class="year-h num">{y.year}</h3>
           <ol class="entries">
-            {y.items.map(({ f, n }) => (
-              <li id={f.id} class={`entry rv-${f.review}`} data-peer={f.review === 'reviewed' ? 'yes' : 'no'}>
+            {y.items.map(({ f, n, filters, related }) => (
+              <li id={f.id} class={`entry rv-${f.review}`} data-filters={filters.join(' ')}>
                 <div class="rail">
                   <time datetime={f.date}>{date(f.date, L)}</time>
                   <span class="n num" title={r.entryNumber(n)}>
@@ -109,38 +139,167 @@ const years = [...new Set(shown.map(({ f }) => f.date.slice(0, 4)))].map((year) 
                       </li>
                     ))}
                   </ul>
+                  {related.length > 0 && (
+                    <ul class="related" aria-label={r.related.label}>
+                      {related.map((l) => (
+                        <li class={`rel-${l.relation}`}>
+                          <span class="rel">
+                            {l.direction === 'out' ? r.related.out[l.relation] : r.related.in[l.relation]}
+                            <span aria-hidden="true">{l.direction === 'out' ? ' →' : ' ←'}</span>
+                          </span>
+                          <span>
+                            <a href={`#${l.other.id}`}>{l.other.title}</a>
+                            <span class="rel-date">
+                              {'\u00a0· '}
+                              <time datetime={l.other.date}>{date(l.other.date, L)}</time>
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </li>
             ))}
           </ol>
         </section>
-      ))}
-    </div>
-  ) : (
-    <ol class="compact">
-      {shown.map(({ f, n }) => (
-        <li>
-          <span class="n num" aria-hidden="true">
-            {n}
-          </span>
-          <div class="c-body">
-            <p class="meta">
-              <time datetime={f.date}>{date(f.date, L)}</time>
-              <span class="kind">{t.findingKinds[f.kind]}</span>
-              {f.securityBits !== undefined && <span class="c-bits">{r.claim(f.securityBits)}</span>}
-              <ReviewBadge review={f.review} />
-            </p>
-            <a class="c-title" href={`/research/#${f.id}`}>
-              {f.title}
-            </a>
-          </div>
-        </li>
-      ))}
-    </ol>
-  )
-}
+      ))
+    }
+  </div>
+</div>
+
+<script>
+  /*
+   * The type filter. State lives in ?show=<filter> (the hash stays free for
+   * entry anchors). Without this script the chips stay hidden and every
+   * entry shows.
+   */
+  for (const root of document.querySelectorAll<HTMLElement>('[data-timeline]:not([data-ready])')) {
+    root.dataset.ready = '';
+    const group = root.querySelector<HTMLElement>('[data-chips]');
+    if (!group) continue;
+    const buttons = [...group.querySelectorAll<HTMLButtonElement>('button[data-filter]')];
+    const entries = [...root.querySelectorAll<HTMLElement>('.entry')];
+    const years = [...root.querySelectorAll<HTMLElement>('.year')];
+    const none = root.querySelector<HTMLElement>('[data-none]');
+    const valid = new Set(buttons.map((b) => b.dataset.filter));
+    group.hidden = false;
+
+    const apply = (filter: string, writeUrl: boolean) => {
+      for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.filter === filter));
+      let shown = 0;
+      for (const e of entries) {
+        e.hidden = filter !== 'all' && !(e.dataset.filters ?? '').split(' ').includes(filter);
+        if (!e.hidden) shown++;
+      }
+      for (const y of years) y.hidden = [...y.querySelectorAll<HTMLElement>('.entry')].every((e) => e.hidden);
+      if (none) none.hidden = shown > 0;
+      if (writeUrl) {
+        const url = new URL(location.href);
+        if (filter === 'all') url.searchParams.delete('show');
+        else url.searchParams.set('show', filter);
+        history.replaceState(history.state, '', url);
+      }
+    };
+    /** The timeline entry a hash or link points to, if any. */
+    const entryFor = (hash: string) => {
+      const el = hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+      return el && root.contains(el) && el.classList.contains('entry') ? el : null;
+    };
+
+    group.addEventListener('click', (event) => {
+      const b = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-filter]');
+      if (b?.dataset.filter) apply(b.dataset.filter, true);
+    });
+    root.querySelector('[data-show-all]')?.addEventListener('click', () => apply('all', true));
+
+    // A link to an entry the filter hides shows every entry first.
+    document.addEventListener('click', (event) => {
+      const a = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]');
+      if (a && entryFor(a.hash)?.hidden) apply('all', true);
+    });
+    addEventListener('hashchange', () => {
+      const el = entryFor(location.hash);
+      if (el?.hidden) {
+        apply('all', true);
+        el.scrollIntoView();
+      }
+    });
+
+    const initial = new URLSearchParams(location.search).get('show') ?? 'all';
+    apply(valid.has(initial) ? initial : 'all', false);
+    const target = entryFor(location.hash);
+    if (target) {
+      if (target.hidden) apply('all', true);
+      target.scrollIntoView();
+    }
+  }
+</script>
 
 <style>
+  .tl {
+    display: grid;
+    gap: 12px;
+  }
+  .chips[hidden],
+  .none[hidden],
+  .year[hidden],
+  .entry[hidden] {
+    display: none;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text-2);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .chip:hover:not(:disabled) {
+    border-color: var(--text-2);
+  }
+  .chip:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .chip[aria-pressed='true'] {
+    color: var(--surface);
+    background: var(--text);
+    border-color: var(--text);
+  }
+  .count {
+    font-size: 0.75rem;
+    font-weight: 650;
+    color: var(--muted);
+  }
+  .chip[aria-pressed='true'] .count {
+    color: inherit;
+    opacity: 0.75;
+  }
+  .none {
+    color: var(--muted);
+  }
+  .linkish {
+    padding: 0;
+    font: inherit;
+    color: var(--link);
+    background: none;
+    border: 0;
+    text-decoration: underline;
+    cursor: pointer;
+  }
   .timeline {
     display: grid;
     gap: 8px;
@@ -194,7 +353,7 @@ const years = [...new Set(shown.map(({ f }) => f.date.slice(0, 4)))].map((year) 
     align-items: flex-start;
     gap: 6px;
   }
-  time {
+  .rail time {
     font-variant-numeric: tabular-nums;
     font-weight: 650;
     font-size: 0.875rem;
@@ -297,6 +456,42 @@ const years = [...new Set(shown.map(({ f }) => f.date.slice(0, 4)))].map((year) 
   .sources a {
     overflow-wrap: anywhere;
   }
+  /* The related slot: in-page links, both directions. */
+  .related {
+    margin: 4px 0 0;
+    padding: 8px 0 0;
+    list-style: none;
+    display: grid;
+    gap: 4px;
+    max-width: 75ch;
+    border-top: 1px dashed var(--line-strong);
+    font-size: 0.875rem;
+  }
+  .related li {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: 2px 12px;
+  }
+  .rel {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+  .rel-disputes .rel {
+    color: var(--accent);
+  }
+  .rel-date {
+    font-size: 0.8125rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .rel-date time {
+    white-space: nowrap;
+  }
   @media (max-width: 640px) {
     .entry {
       grid-template-columns: 1fr;
@@ -315,39 +510,12 @@ const years = [...new Set(shown.map(({ f }) => f.date.slice(0, 4)))].map((year) 
     .facts > div + div dt {
       margin-top: 6px;
     }
-  }
-
-  /* Compact list. */
-  .compact {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-  }
-  .compact > li {
-    display: grid;
-    grid-template-columns: 1.75rem minmax(0, 1fr);
-    gap: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .compact > li:first-child {
-    border-top: 1px solid var(--line);
-  }
-  .c-body {
-    display: grid;
-    gap: 4px;
-    min-width: 0;
-  }
-  .compact .meta {
-    align-items: baseline;
-    gap: 2px 10px;
-  }
-  .c-bits {
-    font-weight: 600;
-    color: var(--text-2);
-  }
-  .c-title {
-    font-weight: 650;
+    .related li {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+    .related li + li {
+      margin-top: 4px;
+    }
   }
 </style>

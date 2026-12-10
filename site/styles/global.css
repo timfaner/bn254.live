@@ -1,6 +1,6 @@
 /*
  * Design tokens, base elements and a few shared atoms. Component layout lives
- * in each component's scoped <style>; the verifier table has table.css.
+ * in each component's scoped <style>.
  * System fonts only: the site makes no third-party requests.
  */
 

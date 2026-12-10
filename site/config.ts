@@ -22,11 +22,17 @@ export const SITE = {
   estimateWeeks: 5,
   /**
    * Public source repository, e.g. 'https://github.com/<org>/<repo>'.
-   * TODO: repo URL. While null, pages print a placeholder instead of a link.
+   * While null, pages print a placeholder instead of a link.
    */
-  repoUrl: null as string | null,
+  repoUrl: 'https://github.com/timfaner/bn254.live' as string | null,
   /** Branch that edit links point at once repoUrl is set. */
   repoBranch: 'main',
+  /** Ways to reach the maintainer, listed on /contact/. */
+  contact: {
+    email: 'i@bn254.live',
+    github: 'https://github.com/timfaner/bn254.live',
+    x: 'https://x.com/CyberpigeonB',
+  },
 };
 
 /**

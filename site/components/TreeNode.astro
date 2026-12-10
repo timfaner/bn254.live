@@ -4,7 +4,9 @@
  * with children are <details> (the top levels open), so the tree folds
  * without JS. A verifier or shared component already drawn in full elsewhere
  * appears as a link to that node. Verifiers carry their risk level (RiskTag):
- * their impact when counted, else Non-TVL dependency.
+ * their impact when counted, else Non-TVL dependency. A trusted setup's name
+ * links to its page (/components/setups/<id>/). A node without a value says
+ * why (NoFigure) instead of a dash; a non-TVL verifier's badge already does.
  */
 import type { TreeNode } from '@lib/aggregate';
 import { NO_SETUP } from '@lib/aggregate';
@@ -12,8 +14,10 @@ import RiskTag from './RiskTag.astro';
 import { rowLevel } from '@lib/stack';
 import UsageIcon from './UsageIcon.astro';
 import ProjectIcon from './ProjectIcon.astro';
+import NoFigure from './docs/NoFigure.astro';
+import type { VerifierRow } from '@lib/aggregate';
 import { getStrings } from '../i18n';
-import { DASH, usdCompact, usdFull } from '../utils/format';
+import { usdCompact, usdFull } from '../utils/format';
 import { setupName } from '../utils/names';
 
 interface Props {
@@ -38,9 +42,12 @@ const projects = node.kind === 'setup' ? new Set(collect(node)).size : 0;
 function collect(n: TreeNode): string[] {
   return [...(n.row ? [n.row.project.id] : []), ...n.children.flatMap(collect)];
 }
-const value = node.usd === null ? DASH : usdCompact(node.usd, L);
+function rowsUnder(n: TreeNode): VerifierRow[] {
+  return [...(n.row ? [n.row] : []), ...n.children.flatMap(rowsUnder)];
+}
 const beneath = node.children.length > 0;
-const usd = beneath ? (node.usd === null ? DASH : tr.builtOn(value)) : value;
+const value = node.usd === null ? null : usdCompact(node.usd, L);
+const usd = value === null ? null : beneath ? tr.builtOn(value) : value;
 ---
 
 {
@@ -76,7 +83,13 @@ const usd = beneath ? (node.usd === null ? DASH : tr.builtOn(value)) : value;
         {node.kind === 'setup' && (
           <span class="setup">
             <span class="kicker">{tr.setupKind}</span>
-            <span class="name">{node.id === NO_SETUP ? tr.noSetup : setupName(node.id)}</span>
+            {node.id === NO_SETUP ? (
+              <span class="name">{tr.noSetup}</span>
+            ) : (
+              <a class="name" href={`/components/setups/${node.id}/`}>
+                {setupName(node.id)}
+              </a>
+            )}
             {node.id !== NO_SETUP && projects > 1 && <span class="muted small">{tr.sharedBy(projects)}</span>}
             {node.id === NO_SETUP && <span class="muted small">{tr.noSetupNote}</span>}
           </span>
@@ -104,9 +117,15 @@ const usd = beneath ? (node.usd === null ? DASH : tr.builtOn(value)) : value;
             </span>
           </>
         )}
-        <span class="usd num" title={node.usd !== null ? usdFull(node.usd, L) : undefined}>
-          {usd}
-        </span>
+        {usd !== null ? (
+          <span class="usd num" title={usdFull(node.usd, L)}>
+            {usd}
+          </span>
+        ) : (
+          <span class="usd">
+            <NoFigure rows={row ? [row] : rowsUnder(node)} size="sm" badge={!row} />
+          </span>
+        )}
       </summary>
       {beneath && (
         <ul class="kids">
@@ -131,9 +150,15 @@ const usd = beneath ? (node.usd === null ? DASH : tr.builtOn(value)) : value;
         <UsageIcon usage={row.verifier.usage} size={13} />
         {t.usages[row.verifier.usage].name}
       </span>
-      <span class="usd num" title={node.usd !== null ? usdFull(node.usd, L) : undefined}>
-        {value}
-      </span>
+      {value !== null ? (
+        <span class="usd num" title={usdFull(node.usd, L)}>
+          {value}
+        </span>
+      ) : (
+        <span class="usd">
+          <NoFigure rows={[row]} size="sm" badge={false} />
+        </span>
+      )}
     </div>
   ) : null
 }

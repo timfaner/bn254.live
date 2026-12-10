@@ -21,6 +21,24 @@ export const FindingKind = z.enum([
   'incident', // an exploit or loss attributed to the curve
 ]);
 
+/**
+ * How one entry bears on another, as the entry's own summary or title says
+ * (never inferred). Declared once, on the entry doing the disputing,
+ * reviewing, supporting or responding; the research page shows the link on
+ * both cards ("Disputes →" on one, "Disputed by ←" on the other).
+ *   disputes     contests the other entry's claim
+ *   reviews      assesses the other entry's claim without settling for or against
+ *   supports     adopts or confirms the other entry's claim
+ *   responds-to  answers the other entry, neither adopting nor contesting it
+ */
+export const FindingRelation = z.enum(['disputes', 'reviews', 'supports', 'responds-to']);
+
+export const RelatedFinding = z.object({
+  /** The other entry's id in findings.yaml (checked in lib/findings.ts). */
+  id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'lowercase kebab-case'),
+  relation: FindingRelation,
+});
+
 export const Finding = z.object({
   id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'lowercase kebab-case'),
   curve: Curve,
@@ -72,10 +90,18 @@ export const Finding = z.object({
    */
   banner: z.boolean().default(false),
   bannerText: z.string().optional(),
+  /**
+   * Other entries this one disputes, reviews, supports or responds to. Set
+   * only where this entry's own summary or title states the relationship.
+   * Every id must exist and differ from this entry's own.
+   */
+  related: z.array(RelatedFinding).min(1).optional(),
   sources: z.array(Evidence).min(1),
 });
 
 export const Findings = z.array(Finding);
 
 export type FindingKind = z.infer<typeof FindingKind>;
+export type FindingRelation = z.infer<typeof FindingRelation>;
+export type RelatedFinding = z.infer<typeof RelatedFinding>;
 export type Finding = z.infer<typeof Finding>;

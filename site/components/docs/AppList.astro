@@ -2,15 +2,18 @@
 /**
  * Projects in a group on the shared stack pages: each as a link with its
  * icon, the verifiers that put it in the group, its risk level over those
- * verifiers (RiskTag, plus Immutable when one of them is), and their value.
- * The first `cap` projects show; the rest fold into a native <details>, so
- * the full list is one click away and works without JavaScript.
+ * verifiers (RiskTag, plus Immutable when one of them is), and their value;
+ * without a value, NoFigure says why (never a bare dash; a Non-TVL project
+ * already carries its badge). The first `cap` projects show; the rest fold
+ * into a native <details>, so the full list is one click away and works
+ * without JavaScript.
  */
 import type { ProjectSummary } from '@lib/aggregate';
 import ProjectIcon from '../ProjectIcon.astro';
 import RiskTag from '../RiskTag.astro';
+import NoFigure from './NoFigure.astro';
 import { getStrings } from '../../i18n';
-import { DASH, usdCompact, usdFull } from '../../utils/format';
+import { usdCompact, usdFull } from '../../utils/format';
 
 interface Props {
   apps: ProjectSummary[];
@@ -25,14 +28,6 @@ const L = t.locale;
 const c = t.components;
 const shown = cap !== undefined && apps.length > cap + 1 ? apps.slice(0, cap) : apps;
 const rest = apps.slice(shown.length);
-
-/** Why an app in a group has no figure: nothing of it counts, or what counts is not tracked. */
-const noFigure = (a: ProjectSummary) =>
-  a.countedCount === 0
-    ? t.risk['non-tvl'].name
-    : a.rows.some((r) => r.exposed && r.status === 'missing')
-      ? c.noFigure.missing
-      : c.noFigure.untracked;
 ---
 
 {
@@ -64,13 +59,15 @@ const noFigure = (a: ProjectSummary) =>
                 <RiskTag level={a.level} size="sm" describe={false} />
                 {a.immutable && <RiskTag level="immutable" size="sm" describe={false} />}
               </span>
-              <span
-                class:list={['usd', 'num', { none: a.usd === null }]}
-                title={a.usd !== null ? usdFull(a.usd, L) : noFigure(a)}
-              >
-                {a.usd !== null ? usdCompact(a.usd, L) : DASH}
-                {a.usd === null && <span class="sr-only">{noFigure(a)}</span>}
-              </span>
+              {a.usd !== null ? (
+                <span class="usd num" title={usdFull(a.usd, L)}>
+                  {usdCompact(a.usd, L)}
+                </span>
+              ) : (
+                <span class="usd none">
+                  <NoFigure rows={a.rows} size="sm" badge={false} />
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -91,7 +88,7 @@ const noFigure = (a: ProjectSummary) =>
   }
   .apps > li {
     display: grid;
-    grid-template-columns: minmax(7rem, 1fr) auto 4.75rem;
+    grid-template-columns: minmax(7rem, 1fr) auto minmax(4.75rem, auto);
     align-items: center;
     gap: 4px 12px;
     padding: 8px 0;

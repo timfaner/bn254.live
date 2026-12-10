@@ -111,6 +111,20 @@ test('component ids must be unique and must not collide with project ids', () =>
   ]);
 });
 
+test('a shared upgrade path needs the contract it runs through', () => {
+  const r = base();
+  const gateway = { chain: 'ethereum', address: '0x' + 'a'.repeat(40), label: 'gateway' };
+  r.components.push(
+    comp('routed', { upgradePath: 'shared', contracts: [gateway] }),
+    comp('own-copies', { upgradePath: 'independent' }),
+    comp('bare', { upgradePath: 'shared' }),
+  );
+  assert.deepEqual(messages(r), [
+    'components/bare.yaml: upgradePath shared needs the contract it runs through in contracts',
+  ]);
+  assert.throws(() => comp('typo', { upgradePath: 'gateway' }));
+});
+
 test('dependsOn must name another existing verifier', () => {
   const r = base();
   r.projects[1] = project('app', [ver('portal', { dependsOn: ['app/portal', 'rollup/missing'] })]);

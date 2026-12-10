@@ -9,7 +9,9 @@
  *
  * Under it, the non-TVL band: projects that hold no counted value but rely
  * on BN254 for identity, randomness, bridges or solvency, grouped by their
- * registry category. A folded table lists every verifier row.
+ * registry category. A folded table lists every verifier row. Last, a
+ * small entry card to the shared stack page with its concentration figure
+ * (concentration in lib/stack-view.ts).
  */
 import { COUNTED_IMPACTS, USAGES, type Dashboard, type ProjectSummary, type VerifierRow } from '@lib/aggregate';
 import { MIGRATION_STAGES, type Impact, type Usage } from '@schema/registry';
@@ -19,6 +21,8 @@ import RiskTag from '../RiskTag.astro';
 import { getStrings } from '../../i18n';
 import { DASH, percent, usdCompact, usdFull } from '../../utils/format';
 import { categoryGroups } from '../../utils/home';
+import { concentration } from '@lib/stack-view';
+import { setupName } from '../../utils/names';
 
 interface Props {
   dashboard: Dashboard;
@@ -107,6 +111,15 @@ const hasImmutable = items.some((r) => r.immutable);
 
 // ------------------------------------------------------- non-TVL band
 const groups = categoryGroups(projects.filter((p) => p.level === 'non-tvl'));
+
+// ------------------------------------------------- shared stack entry
+const conc = concentration(d.components, d.trustedSetups);
+const largest = conc.largest;
+const largestName = !largest
+  ? null
+  : largest.kind === 'trusted-setup'
+    ? m.stack.setup(setupName(largest.id))
+    : (d.components.find((s) => s.component.id === largest.id)?.component.name ?? largest.id);
 
 // ---------------------------------------------------------- raw table
 const tracked = d.counted.filter((r) => r.usd !== null).length;
@@ -316,6 +329,24 @@ const valueOf = (r: VerifierRow) =>
     }
     <a class="all" href="/projects/">{m.allLink(d.rows.length)}</a>
   </div>
+
+  {
+    largest && largestName && (
+      <a class="stack-card" href="/components/">
+        <span class="stack-title">{m.stack.title}</span>
+        <span class="stack-text">
+          {m.stack.text(
+            conc.projects,
+            conc.blocks,
+            largestName,
+            largest.usd !== null ? usdCompact(largest.usd, L) : null,
+            largest.projects,
+          )}
+        </span>
+        <span class="stack-go">{m.stack.link}</span>
+      </a>
+    )
+  }
 </section>
 
 <style>
@@ -665,6 +696,49 @@ const valueOf = (r: VerifierRow) =>
   .all {
     font-size: 0.875rem;
     font-weight: 600;
+  }
+  .stack-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--text-2);
+    text-decoration: none;
+    font-size: 0.875rem;
+  }
+  .stack-card:hover {
+    border-color: var(--line-strong);
+  }
+  .stack-title {
+    grid-column: 1;
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .stack-text {
+    grid-column: 1;
+  }
+  .stack-go {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    font-weight: 650;
+    color: var(--link);
+    white-space: nowrap;
+  }
+  @media (max-width: 520px) {
+    .stack-card {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .stack-go {
+      grid-column: 1;
+      grid-row: auto;
+    }
   }
 </style>
 

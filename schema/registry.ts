@@ -364,6 +364,20 @@ export const Project = z.object({
   verifiers: z.array(Verifier).min(1),
 });
 
+/**
+ * Upgrade leverage of a shared component [5.10]: whether an upgrade of the
+ * component itself carries the verifiers built on it.
+ *  shared       its users verify through a contract the component's team
+ *               controls (a gateway or router that can add and freeze
+ *               verifier routes), so a new route or a frozen BN254 route
+ *               reaches all of them at once
+ *  independent  each user runs its own copy of the verifier, so each has to
+ *               migrate on its own
+ * Unset means not recorded. Set it only where the component's evidence or
+ * docs/research supports it.
+ */
+export const UpgradePath = z.enum(['shared', 'independent']);
+
 export const ComponentKind = z.enum([
   'proof-system', // a zkVM, prover stack or aggregation layer whose proofs others verify
   'signing-keys', // a set of operators' keys checked as one aggregate signature
@@ -389,6 +403,17 @@ export const Component = z.object({
   uses: z.array(slug).default([]),
   contracts: z.array(Contract).default([]),
   upgradeability: Upgradeability,
+  /**
+   * Upgrade leverage [5.10]; unset when not recorded. A `shared` path runs
+   * through a contract of the component, so it needs at least one entry in
+   * `contracts` (checked by validateRegistry).
+   */
+  upgradePath: UpgradePath.optional(),
+  /**
+   * Who the upgrade path reaches, when the users differ or it is not
+   * recorded for all of them [5.10]. Plain text, shown on the component's page.
+   */
+  upgradePathNote: z.string().optional(),
   /** A component's migration carries every user with it [5.5]. */
   migration: Migration,
   evidence: z.array(Evidence).min(1),
@@ -415,6 +440,7 @@ export type TrustedSetup = z.infer<typeof TrustedSetup>;
 export type Verifier = z.infer<typeof Verifier>;
 export type Project = z.infer<typeof Project>;
 export type ComponentKind = z.infer<typeof ComponentKind>;
+export type UpgradePath = z.infer<typeof UpgradePath>;
 export type Component = z.infer<typeof Component>;
 
 /** Stable key for a verifier across registry and snapshots: "project-id/verifier-id". */

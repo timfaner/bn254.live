@@ -5,14 +5,15 @@
  * unreviewed, crossed = disputed); the solid step line follows reviewed
  * estimates only, each holding until the next. Points are numbered after the
  * finding that makes the claim (number boxes in a strip under the axis, so
- * claims days apart never overlap), and the list below says who, when and
- * how reviewed. A recent-days panel is pre-rendered for when claims cluster.
+ * claims days apart never overlap); every point and number links to its
+ * entry in the timeline on the same page, which says who, when and how
+ * reviewed (so the chart repeats no list of its own). A recent-days panel is
+ * pre-rendered for when claims cluster.
  */
 import type { Finding } from '@schema/findings';
 import { addDays, dayScale, dayTicks, linear, rangeTicks } from '../../charts/scale';
 import { stepPath } from '../../charts/paths';
 import { assignRows, edgeAlign } from '../../charts/labels';
-import ReviewBadge from '../ReviewBadge.astro';
 import { getStrings } from '../../i18n';
 import { date as fmtDate, dayShort } from '../../utils/format';
 
@@ -156,6 +157,7 @@ const statuses = (['reviewed', 'preprint', 'unreviewed', 'disputed'] as const).f
                 href={`#${d.f.id}`}
                 style={`left:${d.left}%;top:${d.row * 20}px`}
                 title={`${d.f.title}: ${r.claimShort(d.bits, t.reviews[d.review].name, fmtDate(d.f.date, L))}`}
+                aria-label={`${d.n}. ${d.f.title}: ${r.claimShort(d.bits, t.reviews[d.review].name, fmtDate(d.f.date, L))}`}
               >
                 {d.n}
               </a>
@@ -163,22 +165,6 @@ const statuses = (['reviewed', 'preprint', 'unreviewed', 'disputed'] as const).f
           </div>
         </div>
       ))}
-
-      <ol class="sc-list">
-        {[...claims].reverse().map((c) => (
-          <li>
-            <span class={`tag static p-${c.review}`} aria-hidden="true">
-              {c.n}
-            </span>
-            <span class="bits num">{c.f.securityBitsUpperBound ? t.research.estimates.below(c.bits) : t.overview.estimateValue(c.bits)}</span>
-            <ReviewBadge review={c.review} />
-            <a class="who" href={`#${c.f.id}`}>
-              {c.f.title}
-            </a>
-            <span class="when">{fmtDate(c.f.date, L)}</span>
-          </li>
-        ))}
-      </ol>
     </div>
   )
 }
@@ -362,45 +348,9 @@ const statuses = (['reviewed', 'preprint', 'unreviewed', 'disputed'] as const).f
   .tag.p-disputed {
     text-decoration: line-through;
   }
-  .tag.static {
-    position: static;
-    transform: none;
-  }
-  .sc-list {
-    list-style: none;
-    margin: 4px 0 0;
-    padding: 0;
-    display: grid;
-    gap: 6px;
-    font-size: 0.875rem;
-  }
-  .sc-list li {
-    display: grid;
-    grid-template-columns: 1.75rem 5.5rem 7.5rem minmax(0, 1fr) 7.5em;
-    gap: 2px 10px;
-    align-items: baseline;
-  }
-  .bits {
-    font-weight: 700;
-  }
-  .when {
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-  }
   @media (max-width: 700px) {
     .sc-grid {
       grid-template-columns: 34px minmax(0, 1fr);
-    }
-    .sc-list li {
-      grid-template-columns: 1.75rem auto 1fr;
-    }
-    .sc-list .who {
-      grid-column: 2 / -1;
-    }
-    .sc-list .when {
-      grid-column: 2 / -1;
-      text-align: left;
     }
   }
 </style>

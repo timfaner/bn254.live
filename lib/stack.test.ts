@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { Project, Verifier } from '../schema/registry';
 import type { Snapshot } from '../schema/snapshot';
 import { buildRows } from './aggregate';
-import { byLocation, byProofSystem, chainCounts, groupApps, proofSystemKeys, rowLevel } from './stack';
+import { byLocation, byProofSystem, chainCounts, groupApps, projectStacks, proofSystemKeys, rowLevel } from './stack';
 
 function ver(id: string, over: Partial<Verifier> = {}): Verifier {
   return {
@@ -124,4 +124,21 @@ test('chain counts: each verifier once per chain, most first', () => {
     { chain: 'ethereum', count: 2 },
     { chain: 'base', count: 1 },
   ]);
+});
+
+test('project stacks: components, setups and proof systems per project, most shared first', () => {
+  const comp = { id: 'zkvm', name: 'zkVM' } as unknown as Parameters<typeof projectStacks>[1][number]['component'];
+  const P = (id: string) => projects.find((p) => p.id === id)!;
+  const stacks = projectStacks(rows, [{ component: comp, projects: [P('rollup')] }], [
+    { id: 'ceremony', projects: [P('pool'), P('rollup')] },
+  ]);
+  assert.deepEqual(stacks.get('pool'), [
+    { kind: 'trusted-setup', key: 'ceremony', projects: 2 },
+    { kind: 'proof-system', key: 'groth16', projects: 2 },
+  ]);
+  assert.deepEqual(
+    stacks.get('rollup')!.map((i) => `${i.kind}:${i.key}:${i.projects}`),
+    ['component:zkvm:1', 'trusted-setup:ceremony:2', 'proof-system:fflonk:1', 'proof-system:plonk:1'],
+  );
+  assert.ok(!stacks.has('login'));
 });

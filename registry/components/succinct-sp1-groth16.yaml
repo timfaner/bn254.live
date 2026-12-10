@@ -33,6 +33,14 @@ contracts:
     address: "0xb69f2584CBcFf99a58C4e7002E8b89Af54a6f4e2"
     label: SP1Verifier, Groth16 v6.1.0, used by IBC Eureka and others (sp1-contracts deployments; listed by ETHBEAT)
 upgradeability: unknown
+# Its only user in the registry, IBC Eureka, verifies through the Groth16
+# SP1VerifierGateway (projects/ibc-eureka.yaml; call trace at block
+# 26,593,082), whose owner can add and freeze verifier routes (sp1-contracts
+# SP1VerifierGateway.sol; docs/research/03).
+upgradePath: shared
+upgradePathNote: >-
+  IBC Eureka verifies through the Groth16 SP1VerifierGateway, whose owner can
+  add and freeze verifier routes for every caller at once.
 migration:
   stage: plan-announced
   target: bls12-381 wrapper (about 128-bit classical security); full post-quantum security in 2027

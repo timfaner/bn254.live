@@ -56,7 +56,7 @@ const roleLabel = (b: Brick) => {
 
 const href = (b: Brick) => {
   if (b.role === 'component') return `/components/${b.value}/`;
-  if (b.role === 'setup') return `/components/#setup-${b.value}`;
+  if (b.role === 'setup') return `/components/setups/${b.value}/`;
   const [p, v] = (b.value ?? '').split('/');
   return `/projects/${p}/#${v}`;
 };

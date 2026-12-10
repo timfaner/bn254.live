@@ -1,0 +1,271 @@
+---
+/**
+ * One trusted setup (registry/setups.yaml) on the shared stack: the
+ * projects relying on it (each with its risk level and value over the
+ * verifiers concerned, AppList), their combined value (headline rules, each
+ * verifier once; NoFigure without one), the two status slots (no shared
+ * upgrade path, upstream status not applicable: lib/stack-view.ts), the
+ * shared components built on it and a link to its node in the reliance tree
+ * (/components/#setup-<id>). A verifier relies on a setup when it names it,
+ * or when a shared component or verifier it builds on does
+ * (groupByTrustedSetup in lib/aggregate.ts). The setups file holds only
+ * names, so nothing else about the ceremony is shown.
+ */
+import type { GetStaticPaths } from 'astro';
+import Base from '../../../layouts/Base.astro';
+import AppList from '../../../components/docs/AppList.astro';
+import NoFigure from '../../../components/docs/NoFigure.astro';
+import StatusSlots from '../../../components/docs/StatusSlots.astro';
+import InfoTip from '../../../components/InfoTip.astro';
+import ProjectIcon from '../../../components/ProjectIcon.astro';
+import type { VerifierRow } from '@lib/aggregate';
+import { stackGroup } from '@lib/stack';
+import { upgradeLeverage, upstreamStatus } from '@lib/stack-view';
+import { getData } from '../../../utils/data';
+import { getStrings } from '../../../i18n';
+import { usdCompact, usdFull } from '../../../utils/format';
+import { setupName } from '../../../utils/names';
+
+export const getStaticPaths = (() => {
+  const { dashboard } = getData();
+  return dashboard.trustedSetups.map((g) => ({ params: { id: g.id } }));
+}) satisfies GetStaticPaths;
+
+const { id } = Astro.params;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const tr = t.setups;
+const p = tr.page;
+const data = getData();
+const setup = data.dashboard.trustedSetups.find((g) => g.id === id)!;
+const name = setupName(setup.id);
+const group = stackGroup(setup.id, setup.rows);
+const usd = group.total.usd;
+const onIt = new Set(setup.components.map((c) => c.id));
+
+/** For a verifier that does not name the setup itself: what it reaches it through. */
+const through = (r: VerifierRow): string | null => {
+  if (r.verifier.trustedSetup === setup.id) return null;
+  const link = data.links.get(r.key);
+  const components = (link?.components ?? []).filter((c) => onIt.has(c.id)).map((c) => c.name);
+  const names =
+    components.length > 0
+      ? components
+      : (link?.parents ?? []).filter((x) => setup.rows.includes(x)).map((x) => `${x.project.name} · ${x.verifier.name}`);
+  return names.length > 0 ? t.component.through(new Intl.ListFormat(L, { type: 'conjunction' }).format(names)) : null;
+};
+const notes = new Map(setup.rows.flatMap((r) => (through(r) ? [[r.key, through(r)!] as const] : [])));
+---
+
+<Base title={`${name} · ${t.site.titleSuffix}`} description={p.metaDescription(name)}>
+  <div class="wrap">
+    <nav class="crumbs" aria-label={t.project.breadcrumbLabel}>
+      <a href="/components/">{t.component.breadcrumb}</a>
+      <span aria-hidden="true">/</span>
+      <a href="/components/#setups">{p.crumb}</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{name}</span>
+    </nav>
+
+    <header class="head">
+      <div class="title">
+        <span class="kicker">{tr.setupKind}</span>
+        <h1>{name}</h1>
+        <p class="meta">
+          <span>{p.sharedBy(group.apps.length)}</span>
+          <span>{t.components.verifiers(group.rows.length)}</span>
+        </p>
+      </div>
+      {
+        group.rows.length > 0 && (
+          <div class="total">
+            <span class="kicker">
+              {p.value}
+              <InfoTip text={t.terms.dependenceTip} align="end" />
+            </span>
+            {usd !== null ? (
+              <span class="num value" title={usdFull(usd, L)}>
+                {usdCompact(usd, L)}
+              </span>
+            ) : (
+              <span class="none">
+                <NoFigure rows={group.rows} />
+              </span>
+            )}
+          </div>
+        )
+      }
+    </header>
+    <p class="desc fine">{p.valueNote}</p>
+
+    <section class="status" aria-label={t.component.status}>
+      <StatusSlots leverage={upgradeLeverage('trusted-setup')} upstream={upstreamStatus('trusted-setup')} explain />
+    </section>
+
+    <section class="block about" aria-label={tr.title}>
+      <p>{tr.introShort}</p>
+      <details class="fold">
+        <summary>{tr.introMoreLabel}</summary>
+        {tr.introMore.map((para) => <p>{para}</p>)}
+      </details>
+    </section>
+
+    <section class="block users" aria-labelledby="users-h">
+      <h2 id="users-h">{p.users}</h2>
+      <p class="lead">
+        {p.usersLead(group.apps.length, group.rows.length)}
+        <InfoTip text={t.terms.verifierTip} />
+      </p>
+      <AppList apps={group.apps} notes={notes} />
+    </section>
+
+    <div class="cols">
+      {
+        setup.components.length > 0 && (
+          <section class="block" aria-labelledby="comp-h">
+            <h2 id="comp-h">{p.components}</h2>
+            <ul class="plain comps">
+              {setup.components.map((c) => (
+                <li>
+                  <ProjectIcon id={c.id} name={c.name} size={22} />
+                  <a href={`/components/${c.id}/`}>{c.name}</a>
+                  <span class="small muted">{t.componentKinds[c.kind]}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+      <p class="block tree-link">
+        <a href={`/components/#setup-${setup.id}`}>{p.inTree} →</a>
+      </p>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 24px;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 16px 20px;
+    padding-top: 16px;
+  }
+  .title {
+    display: grid;
+    gap: 2px;
+  }
+  h1 {
+    font-size: clamp(2rem, 4.5vw, 2.75rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  h2 {
+    font-size: 1.25rem;
+    margin-bottom: 10px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    margin-top: 4px;
+    color: var(--text-2);
+    font-size: 0.9375rem;
+  }
+  .total {
+    display: grid;
+    justify-items: end;
+  }
+  .total .value {
+    font-size: 2rem;
+    font-weight: 780;
+    letter-spacing: -0.02em;
+  }
+  .none {
+    margin-top: 4px;
+  }
+  .desc.fine {
+    margin-top: 8px;
+    max-width: 75ch;
+    color: var(--fine);
+  }
+  .status {
+    max-width: 880px;
+    margin-top: 20px;
+  }
+  .block {
+    margin-top: 28px;
+  }
+  .about {
+    max-width: 75ch;
+    color: var(--text-2);
+  }
+  .fold {
+    margin-top: 6px;
+  }
+  .fold summary {
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--link);
+    width: fit-content;
+  }
+  .fold p {
+    margin-top: 8px;
+  }
+  .users {
+    max-width: 880px;
+    padding: 18px 20px 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+  .users h2 {
+    margin-bottom: 4px;
+  }
+  .users .lead {
+    margin-bottom: 10px;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .cols {
+    padding-bottom: 40px;
+  }
+  .plain {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+  .comps li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+  }
+  .small {
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  .tree-link {
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+  @media (max-width: 800px) {
+    .head {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .total {
+      justify-items: start;
+    }
+  }
+</style>

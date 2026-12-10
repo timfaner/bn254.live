@@ -2,59 +2,102 @@
 /**
  * One building block on the shared stack page (a shared component, a
  * trusted setup, a proof system, a place where verification runs) and the
- * projects that share it: a heading, one line on what it is, how many
- * projects and verifiers rest on it and their combined value (headline
- * rules, each verifier once), then the projects (AppList). Extra lines go
- * in the default slot, under the note.
+ * projects that share it: a heading (a link only when the block has its own
+ * page), one line on what it is, its combined value (headline rules, each
+ * verifier once; NoFigure when there is none), the two status slots
+ * (StatusSlots), how many projects and verifiers rest on it, then the
+ * projects (AppList, each with its RiskTag). Extra lines go in the default
+ * slot, under the note.
+ *
+ * `compact` is the small card of the "Smaller blocks" group (blockTier in
+ * lib/stack-view.ts): smaller type, no note, slots inline, fewer projects
+ * before the fold.
  */
 import type { StackGroup } from '@lib/stack';
+import type { UpgradeLeverage, UpstreamStatus } from '@lib/stack-view';
 import AppList from './AppList.astro';
+import NoFigure from './NoFigure.astro';
+import StatusSlots from './StatusSlots.astro';
 import InfoTip from '../InfoTip.astro';
 import { getStrings } from '../../i18n';
-import { DASH, usdCompact, usdFull } from '../../utils/format';
+import { usdCompact, usdFull } from '../../utils/format';
 
 interface Props {
   id?: string;
   title: string;
-  /** Link on the title (a component's own page). */
+  /** Link on the title (the block's own page). Without it the title is plain text. */
   href?: string;
   /** Small label above the title. */
   kicker?: string;
   /** One line on what it is. Plain text. */
   note?: string;
   group: Pick<StackGroup, 'rows' | 'apps' | 'total'>;
+  leverage: UpgradeLeverage;
+  upstream: UpstreamStatus;
   /** Projects shown before the fold. */
   cap?: number;
   /** Put the ⓘ on "verifiers" (its first use on the page). */
   verifierTip?: boolean;
+  compact?: boolean;
 }
-const { id, title, href, kicker, note, group, cap = 5, verifierTip = false } = Astro.props;
+const {
+  id,
+  title,
+  href,
+  kicker,
+  note,
+  group,
+  leverage,
+  upstream,
+  compact = false,
+  cap = compact ? 2 : 5,
+  verifierTip = false,
+} = Astro.props;
 const t = getStrings(Astro.currentLocale);
 const L = t.locale;
 const c = t.components;
 const usd = group.total.usd;
-const noFigure = group.rows.some((r) => r.exposed) ? c.noFigure.untracked : c.noFigure.uncounted;
 ---
 
-<article class="card" id={id}>
+<article class:list={['card', { compact }]} id={id}>
   <header class="top">
     <div class="what">
       {kicker && <span class="kicker">{kicker}</span>}
-      <h4 class="title">{href ? <a href={href}>{title}</a> : title}</h4>
-      {note && <p class="note">{note}</p>}
+      <h4 class="title">
+        {
+          href ? (
+            <a href={href}>
+              {title}<span class="go" aria-hidden="true">{'\u00a0→'}</span>
+            </a>
+          ) : (
+            title
+          )
+        }
+      </h4>
+      {note && !compact && <p class="note">{note}</p>}
       <slot />
     </div>
     {
       group.rows.length > 0 && (
         <div class="fig">
-          <span class:list={['value', 'num', { none: usd === null }]} title={usd !== null ? usdFull(usd, L) : undefined}>
-            {usd !== null ? usdCompact(usd, L) : DASH}
-          </span>
-          <span class="label">{usd !== null ? c.value : noFigure}</span>
+          {usd !== null ? (
+            <>
+              <span class="value num" title={usdFull(usd, L)}>
+                {usdCompact(usd, L)}
+              </span>
+              <span class="label">
+                {c.value}
+                {group.total.missing > 0 && <InfoTip text={t.terms.untrackedTip(group.total.missing)} align="end" />}
+              </span>
+            </>
+          ) : (
+            <NoFigure rows={group.rows} size={compact ? 'sm' : 'md'} />
+          )}
         </div>
       )
     }
   </header>
+  <StatusSlots leverage={leverage} upstream={upstream} compact={compact} />
   {
     group.rows.length === 0 ? (
       <p class="muted empty">{c.unused}</p>
@@ -100,12 +143,30 @@ const noFigure = group.rows.some((r) => r.exposed) ? c.noFigure.untracked : c.no
     min-width: 0;
   }
   .title {
-    font-size: 1.0625rem;
+    font-size: 1.1875rem;
     font-weight: 750;
     line-height: 1.3;
+    color: var(--text);
   }
   .title a {
     color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .title a:hover {
+    color: var(--link);
+    text-decoration-color: currentColor;
+  }
+  .go {
+    display: inline-block;
+    color: var(--muted);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .title a:hover .go {
+    color: inherit;
   }
   .note {
     font-size: 0.875rem;
@@ -119,16 +180,14 @@ const noFigure = group.rows.some((r) => r.exposed) ? c.noFigure.untracked : c.no
     flex: none;
   }
   .value {
-    font-size: 1.375rem;
+    font-size: 1.625rem;
     font-weight: 760;
     letter-spacing: -0.02em;
     line-height: 1.15;
   }
-  .value.none {
-    font-weight: 400;
-    color: var(--muted);
-  }
   .label {
+    display: inline-flex;
+    align-items: center;
     font-size: 0.75rem;
     color: var(--muted);
     white-space: nowrap;
@@ -144,5 +203,31 @@ const noFigure = group.rows.some((r) => r.exposed) ? c.noFigure.untracked : c.no
   .empty {
     font-size: 0.875rem;
     padding-bottom: 8px;
+  }
+
+  .compact {
+    gap: 8px;
+    padding: 12px 14px 6px;
+    border-radius: var(--radius);
+  }
+  .compact .title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+  }
+  .compact .kicker {
+    font-size: 0.625rem;
+  }
+  .compact .value {
+    font-size: 1rem;
+    font-weight: 720;
+  }
+  .compact .label {
+    font-size: 0.6875rem;
+  }
+  .compact .counts {
+    font-size: 0.75rem;
+  }
+  .compact .empty {
+    font-size: 0.8125rem;
   }
 </style>

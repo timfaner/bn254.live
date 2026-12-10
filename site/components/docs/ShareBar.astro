@@ -1,0 +1,271 @@
+---
+/**
+ * The share bars under the shared stack page's introduction: for each
+ * grouping (shared components, trusted setups, proof systems, where it
+ * runs), one bar splitting the same total, or the same verifiers, over its
+ * blocks, each verifier once (shareRow in lib/stack-view.ts). Blocks are
+ * shaded darkest for the largest; verifiers in several blocks of a grouping
+ * are hatched, those in none are left as an outline. Value / Verifiers is a
+ * site-wide segmented control (site/scripts/ranges.ts): without JS only the
+ * value bars show. A line under each bar names the parts, so nothing relies
+ * on hovering.
+ */
+import type { ShareMeasure, ShareRow } from '@lib/stack-view';
+import { getStrings } from '../../i18n';
+import { percent, usdCompact, usdFull } from '../../utils/format';
+
+interface Props {
+  rows: {
+    /** Section id on the page; the row's label links to it. */
+    id: string;
+    label: string;
+    noneLabel: string;
+    share: ShareRow;
+    /** Display name of a slice key. */
+    names: Record<string, string>;
+  }[];
+}
+const { rows } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const s = t.components.share;
+
+const modes = [
+  { key: 'value', label: s.value, of: (m: ShareMeasure) => m.usd },
+  { key: 'verifiers', label: s.verifiers, of: (m: ShareMeasure) => m.verifiers },
+] as const;
+type Mode = (typeof modes)[number];
+/** Named parts shown in the line under a bar before the rest are summed. */
+const LEGEND = 4;
+
+const parts = (row: Props['rows'][number], mode: Mode) => {
+  const whole = mode.of(row.share.total);
+  const fig = (m: ShareMeasure) => (mode.key === 'value' ? usdCompact(m.usd, L) : s.verifierCount(m.verifiers));
+  const all = [
+    // Largest first in the measure shown, so the darkest shade is always the largest block.
+    ...[...row.share.slices]
+      .sort((a, b) => mode.of(b) - mode.of(a) || b.usd - a.usd || a.key.localeCompare(b.key))
+      .map((x, i) => ({
+        name: row.names[x.key] ?? x.key,
+        cls: `s${Math.min(i, 3)}`,
+        block: true,
+        m: x as ShareMeasure,
+      })),
+    { name: s.several, cls: 'several', block: false, m: row.share.several },
+    { name: row.noneLabel, cls: 'none', block: false, m: row.share.none },
+  ]
+    .map((p) => ({ ...p, share: whole > 0 ? mode.of(p.m) / whole : 0, fig: fig(p.m) }))
+    .filter((p) => p.share > 0);
+  const named = all.filter((p) => p.block);
+  const shownNamed = named.slice(0, LEGEND);
+  const others = named.slice(LEGEND);
+  const othersShare = others.reduce((sum, p) => sum + p.share, 0);
+  const legend = [
+    ...shownNamed.map((p) => ({ cls: p.cls, name: p.name, pct: percent(p.share, L) })),
+    ...(others.length > 0 ? [{ cls: 's3', name: s.others(others.length), pct: percent(othersShare, L) }] : []),
+    ...all.filter((p) => !p.block).map((p) => ({ cls: p.cls, name: p.name, pct: percent(p.share, L) })),
+  ];
+  return { all, legend, whole };
+};
+---
+
+<section class="share panel" aria-labelledby="share-title" data-ranged>
+  <div class="head">
+    <h2 id="share-title" class="title">{s.title}</h2>
+    <div class="ranges" data-ranges hidden>
+      <span class="show" id="share-mode-label">{s.show}</span>
+      <div class="seg-control" role="group" aria-labelledby="share-mode-label">
+        {
+          modes.map((mode, i) => (
+            <button type="button" data-range={mode.key} aria-pressed={String(i === 0)}>
+              {mode.label}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+  <p class="lead">{s.lead}</p>
+  {
+    modes.map((mode, i) => (
+      <ul class="rows" data-panel={mode.key} hidden={i !== 0}>
+        {rows.map((row) => {
+          const { all, legend, whole } = parts(row, mode);
+          return (
+            <li class="row">
+              <a class="row-label" href={`#${row.id}`}>
+                {row.label}
+              </a>
+              <div
+                class="bar"
+                role="img"
+                aria-label={`${s.ariaLabel(row.label, mode.label)}: ${all.map((p) => `${p.name} ${p.fig} (${percent(p.share, L)})`).join(', ')}`}
+              >
+                {whole > 0 &&
+                  all.map((p) => (
+                    <span
+                      class:list={['seg', p.cls]}
+                      style={`flex-grow:${p.share}`}
+                      title={`${p.name}: ${p.fig} (${percent(p.share, L)})${mode.key === 'value' && p.m.usd > 0 ? ` · ${usdFull(p.m.usd, L)}` : ''}`}
+                    >
+                      {p.share >= 0.16 && (
+                        <span class="seg-text" aria-hidden="true">
+                          {p.name} <span class="num">{percent(p.share, L)}</span>
+                        </span>
+                      )}
+                    </span>
+                  ))}
+              </div>
+              <p class="legend" aria-hidden="true">
+                {legend.map((p) => (
+                  <span class="item">
+                    <span class={`sw ${p.cls}`} />
+                    {p.name} <span class="num">{p.pct}</span>
+                  </span>
+                ))}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    ))
+  }
+</section>
+
+<style>
+  .share {
+    display: grid;
+    gap: 10px;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .title {
+    font-size: 1.0625rem;
+    font-weight: 750;
+  }
+  .ranges {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ranges[hidden],
+  .rows[hidden] {
+    display: none;
+  }
+  .show {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .lead {
+    max-width: 80ch;
+    font-size: 0.8125rem;
+    color: var(--fine);
+  }
+  .rows {
+    display: grid;
+    gap: 12px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 2px 14px;
+  }
+  .row-label {
+    font-size: 0.8125rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .bar {
+    display: flex;
+    height: 24px;
+    gap: 2px;
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .legend {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    font-size: 0.75rem;
+    color: var(--text-2);
+    line-height: 1.6;
+  }
+  .item {
+    white-space: nowrap;
+  }
+  .sw {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 4px;
+    border-radius: 2px;
+    vertical-align: -1px;
+  }
+  .seg {
+    display: flex;
+    align-items: center;
+    min-width: 2px;
+    overflow: hidden;
+    flex-basis: 0;
+  }
+  .seg-text {
+    padding: 0 8px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .s0 {
+    background: var(--text-2);
+    color: var(--bg);
+  }
+  .s1 {
+    background: color-mix(in srgb, var(--text-2) 62%, var(--track));
+    color: var(--bg);
+  }
+  .s2 {
+    background: color-mix(in srgb, var(--text-2) 36%, var(--track));
+    color: var(--text);
+  }
+  .s3 {
+    background: color-mix(in srgb, var(--text-2) 16%, var(--track));
+    color: var(--text);
+  }
+  .several {
+    background: var(--track);
+    background-image: repeating-linear-gradient(135deg, rgb(127 127 127 / 0.35) 0 2px, transparent 2px 6px);
+    color: var(--text);
+  }
+  .none {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    color: var(--text-2);
+  }
+  .bar .none {
+    border-radius: 0 var(--radius) var(--radius) 0;
+  }
+  @media (max-width: 600px) {
+    .row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .legend {
+      grid-column: 1;
+    }
+  }
+</style>
+
+<script>
+  import '../../scripts/ranges';
+</script>

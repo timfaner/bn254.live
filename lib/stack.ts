@@ -11,7 +11,17 @@
  * reading, each verifier once.
  */
 import { Location as LocationEnum, type Location } from '../schema/registry';
-import { compareProjects, summarizeProject, total, type ProjectSummary, type RiskLevel, type Total, type VerifierRow } from './aggregate';
+import {
+  compareProjects,
+  summarizeProject,
+  total,
+  type ComponentSummary,
+  type ProjectSummary,
+  type RiskLevel,
+  type Total,
+  type TrustedSetupGroup,
+  type VerifierRow,
+} from './aggregate';
 
 export interface StackGroup<K extends string = string> {
   key: K;
@@ -94,4 +104,51 @@ export function chainCounts(rows: readonly VerifierRow[]): { chain: string; coun
   return [...counts]
     .map(([chain, count]) => ({ chain, count }))
     .sort((a, b) => b.count - a.count || a.chain.localeCompare(b.chain));
+}
+
+/** What a project shares, for the "Shared stack" column of the projects list. */
+export type StackKind = 'component' | 'trusted-setup' | 'proof-system';
+
+export interface StackItem {
+  kind: StackKind;
+  /** Component id, trusted-setup id or proof-system key. */
+  key: string;
+  /** Distinct projects relying on it, this one included. */
+  projects: number;
+}
+
+const KIND_ORDER: Record<StackKind, number> = { component: 0, 'trusted-setup': 1, 'proof-system': 2 };
+
+/**
+ * Per project id, the building blocks its verifiers rely on: shared
+ * components (through `uses`, directly or via another component or a
+ * verifier it depends on: ComponentSummary.projects), trusted setups (the
+ * groupByTrustedSetup membership rule) and proof-system keys. Sorted by
+ * kind (components, setups, proof systems), then by how many projects share
+ * the item (most first), then key. Projects without any item are absent.
+ */
+export function projectStacks(
+  rows: readonly VerifierRow[],
+  components: readonly Pick<ComponentSummary, 'component' | 'projects'>[],
+  setups: readonly Pick<TrustedSetupGroup, 'id' | 'projects'>[],
+): Map<string, StackItem[]> {
+  const out = new Map<string, StackItem[]>();
+  const add = (projectId: string, item: StackItem) => {
+    const list = out.get(projectId);
+    if (!list) out.set(projectId, [item]);
+    else if (!list.some((i) => i.kind === item.kind && i.key === item.key)) list.push(item);
+  };
+  for (const c of components) {
+    for (const p of c.projects) add(p.id, { kind: 'component', key: c.component.id, projects: c.projects.length });
+  }
+  for (const s of setups) {
+    for (const p of s.projects) add(p.id, { kind: 'trusted-setup', key: s.id, projects: s.projects.length });
+  }
+  for (const g of byProofSystem(rows)) {
+    for (const a of g.apps) add(a.project.id, { kind: 'proof-system', key: g.key, projects: g.apps.length });
+  }
+  for (const list of out.values()) {
+    list.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.projects - a.projects || a.key.localeCompare(b.key));
+  }
+  return out;
 }
