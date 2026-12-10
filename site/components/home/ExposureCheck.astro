@@ -1,0 +1,361 @@
+---
+/**
+ * Module 2 of the overview: "Check your exposure". A search over every
+ * tracked project (the unit here is the app, never the verifier) and four
+ * single-select filter chips by risk level, plus the immutable overlay. One
+ * card per app: name, risk tags, value (or its use when no value is
+ * counted), migration status in plain words, and a link to its page.
+ *
+ * Without JS the direct-exposure list shows (the default chip) and the
+ * controls are hidden; JS reveals them. Typing searches all apps whatever
+ * the chip. The result count is announced in a polite live region.
+ */
+import { riskCounts, type ProjectSummary } from '@lib/aggregate';
+import { MIGRATION_STAGES } from '@schema/registry';
+import RiskTag from '../RiskTag.astro';
+import ProjectIcon from '../ProjectIcon.astro';
+import { getStrings } from '../../i18n';
+import { usdCompact, usdFull } from '../../utils/format';
+
+interface Props {
+  projects: ProjectSummary[];
+}
+const { projects } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const c = t.primer.check;
+const counts = riskCounts(projects);
+
+const filters = [
+  { key: 'direct', label: c.chip(t.risk.direct.name, counts.direct) },
+  { key: 'immutable', label: c.chip(c.immutableChip, counts.immutable) },
+  { key: 'guarded', label: c.chip(t.risk.guarded.name, counts.guarded) },
+  { key: 'non-tvl', label: c.chip(t.risk['non-tvl'].name, counts['non-tvl']) },
+].filter((f, i) => i === 0 || counts[f.key as keyof typeof counts] > 0);
+const initial = 'direct';
+const matches = (p: ProjectSummary, key: string) => (key === 'immutable' ? p.immutable : p.level === key);
+
+// Placeholder examples: well-known tracked apps, only those in the registry.
+const EXAMPLES = ['base', 'tornado-cash', 'world-id', 'railgun'];
+const examples = EXAMPLES.flatMap((id) => projects.find((p) => p.project.id === id)?.project.name ?? []);
+
+const status = (p: ProjectSummary) =>
+  p.immutable
+    ? c.cannotUpgrade
+    : p.stageIndex < 0
+      ? t.stages.unknown.name
+      : t.stages[MIGRATION_STAGES[p.stageIndex]!].name;
+const initialCount = projects.filter((p) => matches(p, initial)).length;
+---
+
+<section class="check panel" aria-labelledby="check-title" data-check>
+  <h2 id="check-title">{c.title}</h2>
+  <p class="lead">{c.lead}</p>
+
+  <div class="controls">
+    <label class="search">
+      <span class="sr-only">{c.searchLabel}</span>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+        <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6" />
+        <path d="m11 11 3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </svg>
+      <input
+        type="search"
+        placeholder={c.searchPlaceholder(projects.length, examples)}
+        autocomplete="off"
+        spellcheck="false"
+        data-q
+      />
+    </label>
+    <div class="chips" role="group" aria-label={c.filterLabel}>
+      {
+        filters.map((f) => (
+          <button type="button" class:list={['chip', `chip-${f.key}`]} data-filter={f.key} aria-pressed={String(f.key === initial)}>
+            {f.label}
+          </button>
+        ))
+      }
+    </div>
+  </div>
+
+  <p class="count fine" aria-live="polite" data-count data-one={c.countOne} data-many={c.countMany}>
+    {initialCount === 1 ? c.countOne : c.countMany.replace('{n}', String(initialCount))}
+  </p>
+
+  <ul class="results">
+    {
+      projects.map((p) => (
+        <li
+          data-name={p.project.name.toLowerCase()}
+          data-id={p.project.id}
+          data-level={p.level}
+          data-immutable={p.immutable ? '' : undefined}
+          hidden={!matches(p, initial)}
+        >
+          <a href={`/projects/${p.project.id}/`} class="card">
+            <span class="name">
+              <ProjectIcon id={p.project.id} name={p.project.name} size={22} />
+              <span>{p.project.name}</span>
+            </span>
+            <span class="tags">
+              <RiskTag level={p.level} size="sm" describe={false} />
+              {p.immutable && <RiskTag level="immutable" size="sm" describe={false} />}
+            </span>
+            <span class="value">
+              {p.usd !== null ? (
+                <span class="usd num" title={usdFull(p.usd, L)}>
+                  {usdCompact(p.usd, L)}
+                </span>
+              ) : (
+                <span class="use">
+                  {p.usages.map((u) => t.usages[u].name).join(', ')}
+                  {p.level !== 'non-tvl' && <span class="fine"> · {c.notTracked}</span>}
+                </span>
+              )}
+            </span>
+            <span class:list={['status', { stuck: p.immutable, silent: !p.immutable && p.stageIndex === 0 }]}>
+              <span class="sr-only">{c.colStatus}: </span>
+              {status(p)}
+            </span>
+            <span class="go" aria-hidden="true">
+              →
+            </span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+  <p class="empty muted" data-empty hidden>{c.noMatch}</p>
+  <p class="all"><a href="/projects/">{c.allLink(projects.length)}</a></p>
+</section>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-check]')) {
+    const input = root.querySelector<HTMLInputElement>('[data-q]')!;
+    const chips = [...root.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+    const items = [...root.querySelectorAll<HTMLElement>('li[data-name]')];
+    const count = root.querySelector<HTMLElement>('[data-count]')!;
+    const empty = root.querySelector<HTMLElement>('[data-empty]')!;
+    let filter = chips.find((c) => c.getAttribute('aria-pressed') === 'true')?.dataset.filter ?? 'direct';
+
+    const update = () => {
+      const q = input.value.trim().toLowerCase();
+      root.toggleAttribute('data-searching', q !== '');
+      let n = 0;
+      for (const li of items) {
+        const show =
+          q !== ''
+            ? li.dataset.name!.includes(q) || li.dataset.id!.includes(q)
+            : filter === 'immutable'
+              ? li.hasAttribute('data-immutable')
+              : li.dataset.level === filter;
+        li.hidden = !show;
+        if (show) n++;
+      }
+      empty.hidden = n > 0;
+      count.textContent = n === 1 ? count.dataset.one! : count.dataset.many!.replace('{n}', String(n));
+    };
+
+    for (const chip of chips) {
+      chip.addEventListener('click', () => {
+        filter = chip.dataset.filter!;
+        for (const c of chips) c.setAttribute('aria-pressed', String(c === chip));
+        if (input.value !== '') input.value = '';
+        update();
+      });
+    }
+    input.addEventListener('input', update);
+    // Enter opens the first match.
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const first = items.find((li) => !li.hidden)?.querySelector('a');
+      if (first) first.click();
+    });
+    update();
+  }
+</script>
+
+<style>
+  .check {
+    display: grid;
+    gap: 14px;
+  }
+  h2 {
+    font-size: clamp(1.375rem, 2.4vw, 1.75rem);
+    font-weight: 780;
+    letter-spacing: -0.02em;
+  }
+  .lead {
+    max-width: 72ch;
+    color: var(--text-2);
+  }
+  .controls {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    margin-top: 6px;
+  }
+  :global(html:not(.js)) .controls,
+  :global(html:not(.js)) .count {
+    display: none;
+  }
+  .search {
+    position: relative;
+    width: min(100%, 720px);
+  }
+  .search svg {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+  }
+  input {
+    width: 100%;
+    font: inherit;
+    font-size: 1rem;
+    padding: 12px 14px 12px 40px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  input::placeholder {
+    color: var(--muted);
+    text-overflow: ellipsis;
+  }
+  input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 8px;
+  }
+  .chip {
+    padding: 5px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .chip:hover {
+    border-color: var(--text-2);
+  }
+  .chip[aria-pressed='true'] {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--surface);
+  }
+  /* While searching, the chips do not filter: they read as inactive. */
+  [data-searching] .chip[aria-pressed='true'] {
+    background: var(--surface);
+    color: var(--text-2);
+    border-color: var(--line-strong);
+  }
+  .count {
+    text-align: center;
+  }
+  .results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.9fr) 1.25rem;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--text);
+    text-decoration: none;
+  }
+  .card:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+  }
+  .card:hover .go {
+    color: var(--link);
+    transform: translateX(2px);
+  }
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    min-width: 0;
+  }
+  .name > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .usd {
+    font-weight: 700;
+  }
+  .use {
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .status {
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .status.stuck {
+    color: var(--risk-immutable-ink);
+    font-weight: 650;
+  }
+  .status.silent {
+    font-weight: 650;
+  }
+  .go {
+    color: var(--muted);
+    text-align: right;
+    transition: transform 0.12s;
+  }
+  @media (max-width: 760px) {
+    .card {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'name value'
+        'tags status';
+      gap: 6px 12px;
+    }
+    .name {
+      grid-area: name;
+    }
+    .value {
+      grid-area: value;
+      text-align: right;
+    }
+    .tags {
+      grid-area: tags;
+    }
+    .status {
+      grid-area: status;
+      text-align: right;
+    }
+    .go {
+      display: none;
+    }
+  }
+  .all {
+    font-size: 0.875rem;
+  }
+</style>

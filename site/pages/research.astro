@@ -1,10 +1,13 @@
 ---
 /**
- * Research timeline from registry/findings.yaml, and the security levels the
- * findings claim, styled by review status.
+ * Research timeline from registry/findings.yaml, newest first, and the
+ * security levels the findings claim. At the top, the latest reviewed
+ * estimate and the lowest claim since, side by side (never an unreviewed
+ * number alone). The review filter is CSS only (radio buttons and :has), so
+ * it needs no JavaScript; without :has support every entry shows. A short
+ * inline script only resets the filter when a link targets an entry it hides.
  */
 import Base from '../layouts/Base.astro';
-import Banner from '../components/Banner.astro';
 import Figure from '../components/Figure.astro';
 import Estimates from '../components/Estimates.astro';
 import StepChart from '../components/charts/StepChart.astro';
@@ -19,10 +22,15 @@ const r = t.research;
 const { findings, banner, estimates, today } = getData();
 const claims = findings.filter((f) => f.securityBits !== undefined);
 const hasReviewed = claims.some((f) => f.review === 'reviewed');
+const peer = findings.filter((f) => f.review === 'reviewed').length;
+const filters = [
+  { id: 'all', label: r.filter.all, n: findings.length },
+  { id: 'peer', label: r.filter.reviewed, n: peer },
+  { id: 'other', label: r.filter.unreviewed, n: findings.length - peer },
+] as const;
 ---
 
 <Base title={r.pageTitle} description={r.metaDescription}>
-  <Banner slot="banner" finding={banner} />
   <div class="wrap page-head">
     <h1>{r.title}</h1>
     <p>{r.intro}</p>
@@ -48,13 +56,38 @@ const hasReviewed = claims.some((f) => f.review === 'reviewed');
       </Figure>
     </section>
 
-    <section class="panel" aria-labelledby="timeline-title">
+    <section class="panel" id="timeline" aria-labelledby="timeline-title">
       <div class="panel-head">
-        <h2 id="timeline-title">{r.timeline}</h2>
+        <div>
+          <h2 id="timeline-title">{r.timeline}</h2>
+          <p class="panel-lead">{r.timelineLead}</p>
+        </div>
       </div>
       {
         findings.length > 0 ? (
-          <FindingList findings={findings} full bannerId={banner?.id ?? null} />
+          <div class="filterable">
+            <fieldset class="filter">
+              <legend class="kicker">{r.filter.label}</legend>
+              <div class="seg">
+                {filters.map((f) => (
+                  <>
+                    <input
+                      class="sr-only"
+                      type="radio"
+                      name="review-filter"
+                      id={`rf-${f.id}`}
+                      value={f.id}
+                      checked={f.id === 'all'}
+                    />
+                    <label for={`rf-${f.id}`}>
+                      {f.label} <span class="num muted">{f.n}</span>
+                    </label>
+                  </>
+                ))}
+              </div>
+            </fieldset>
+            <FindingList findings={findings} full bannerId={banner?.id ?? null} />
+          </div>
         ) : (
           <p class="muted">{r.empty}</p>
         )
@@ -63,17 +96,20 @@ const hasReviewed = claims.some((f) => f.review === 'reviewed');
   </div>
 </Base>
 
-<!-- Open the timeline entry the URL hash points at (banner, chart markers, estimate cards). -->
+<!-- A link to an entry the filter hides (chart markers, estimate cards, the overview) shows all entries again. -->
 <script is:inline>
   (function () {
-    function openTarget() {
+    function reveal() {
       var id = decodeURIComponent(location.hash.slice(1));
       var el = id && document.getElementById(id);
-      var d = el && el.querySelector('details');
-      if (d) d.open = true;
+      var all = document.getElementById('rf-all');
+      if (el && all && el.classList.contains('entry') && el.offsetParent === null) {
+        all.checked = true;
+        el.scrollIntoView();
+      }
     }
-    openTarget();
-    addEventListener('hashchange', openTarget);
+    reveal();
+    addEventListener('hashchange', reveal);
   })();
 </script>
 
@@ -82,5 +118,51 @@ const hasReviewed = claims.some((f) => f.review === 'reviewed');
     display: grid;
     gap: clamp(16px, 2.4vw, 28px);
     padding-top: clamp(24px, 4vw, 40px);
+  }
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 0 0 12px;
+    padding: 0;
+    border: 0;
+  }
+  .filter legend {
+    float: left;
+    padding: 0;
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: 2px;
+    gap: 2px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+  }
+  .seg label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .seg input:checked + label {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+  }
+  .seg input:focus-visible + label {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  /* The filter itself: CSS only. */
+  .filterable:has(#rf-peer:checked) :global(.entry[data-peer='no']),
+  .filterable:has(#rf-other:checked) :global(.entry[data-peer='yes']),
+  .filterable:has(#rf-peer:checked) :global(.year[data-has-peer='false']),
+  .filterable:has(#rf-other:checked) :global(.year[data-has-other='false']) {
+    display: none;
   }
 </style>

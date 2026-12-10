@@ -170,7 +170,7 @@ const statuses = (['reviewed', 'preprint', 'unreviewed', 'disputed'] as const).f
             <span class={`tag static p-${c.review}`} aria-hidden="true">
               {c.n}
             </span>
-            <span class="bits num">{t.overview.estimateValue(c.bits)}</span>
+            <span class="bits num">{c.f.securityBitsUpperBound ? t.research.estimates.below(c.bits) : t.overview.estimateValue(c.bits)}</span>
             <ReviewBadge review={c.review} />
             <a class="who" href={`#${c.f.id}`}>
               {c.f.title}

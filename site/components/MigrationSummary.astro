@@ -3,7 +3,8 @@
  * Count and value share at each of the seven migration stages (counted verifiers).
  * `summary` (the overview) draws it as a panel titled with its conclusion
  * and one bar of value by stage, with a link to the projects page; the full
- * ladder is on the projects page.
+ * ladder is on the projects page, with an optional "action" slot under its
+ * lead (the projects page puts the team call-to-action there).
  */
 import type { VerifierRow, MigrationSummary } from '@lib/aggregate';
 import { getStrings } from '../i18n';
@@ -55,6 +56,7 @@ const segments = [
         <p>
           {m.intro} {m.rule} <a href="/methodology/#stages">{m.stagesLink}</a>
         </p>
+        <slot name="action" />
       </div>
     )
   }

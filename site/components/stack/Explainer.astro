@@ -21,7 +21,7 @@ interface Props {
 }
 const { rows, links } = Astro.props;
 const t = getStrings(Astro.currentLocale);
-const e = t.overview.explainer;
+const e = t.methodology.explainer;
 
 const picks: VerifierRow[] = archetypes(rows);
 const unaffected = rows.find((r) => r.impact === 'unaffected');

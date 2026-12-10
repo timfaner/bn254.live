@@ -4,15 +4,18 @@
  * question (docs/structure.md section 4, "overview" column). Each row is its
  * own <tbody> so the client can sort and filter it, and so narrow screens can
  * draw it as a card. Only the overview fields are shown here; everything else
- * is on the project page. Registry text is rendered as text.
+ * is on the project page. Rows outside the total (non-TVL dependencies)
+ * show the Non-TVL label instead of an impact, and no value.
+ * Registry text is rendered as text.
  */
 import type { VerifierRow, VerifierLinks } from '@lib/aggregate';
 import ImpactMark from './ImpactMark.astro';
+import RiskTag from './RiskTag.astro';
 import ProjectIcon from './ProjectIcon.astro';
 import MigrationSteps from './MigrationSteps.astro';
 import UsdValue from './UsdValue.astro';
 import { getStrings } from '../i18n';
-import { percent } from '../utils/format';
+import { DASH, percent } from '../utils/format';
 import { proofSystemName, setupName } from '../utils/names';
 
 interface Props {
@@ -70,7 +73,16 @@ const shared = [
       </div>
     </th>
     <td class="c-usd">
-      <UsdValue row={row} />
+      {
+        row.counted ? (
+          <UsdValue row={row} />
+        ) : (
+          <span class="usd" title={t.risk['non-tvl'].tip}>
+            <span class="amount none muted" aria-hidden="true">{DASH}</span>
+            <span class="sr-only">{t.risk['non-tvl'].name}</span>
+          </span>
+        )
+      }
       {
         share !== null && (
           <span class="share">
@@ -103,7 +115,7 @@ const shared = [
       </span>
     </td>
     <td class="c-impact">
-      <ImpactMark impact={row.impact} />
+      {row.counted ? <ImpactMark impact={row.impact} /> : <RiskTag level="non-tvl" size="sm" describe={false} />}
     </td>
     <td class="c-shared line" data-label={q.shared.label}>
       {

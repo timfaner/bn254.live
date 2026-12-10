@@ -36,6 +36,19 @@ export const Finding = z.object({
    */
   securityBits: z.number().positive().max(256).optional(),
   /**
+   * True when the source states the estimate as strictly below
+   * `securityBits` ("below 2^76"), not as about that figure. Shown as "<76".
+   * Set only where the entry's own source says so; needs securityBits.
+   */
+  securityBitsUpperBound: z.boolean().optional(),
+  /**
+   * The method behind the finding, in a few words, as the entry's own source
+   * names it: "Special exTNFS", "STNFS precomputation", "Stated without
+   * derivation". Shown on the research page beside the estimate. Omit when
+   * the source does not say; never infer it.
+   */
+  attack: z.string().min(1).max(80).optional(),
+  /**
    * What the source itself says the attack would take in practice (money,
    * hardware, time), in one or two sentences attributed to it. Shown next to
    * `securityBits`, so a reader who cannot weigh a bit count still learns

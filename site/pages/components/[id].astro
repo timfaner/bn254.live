@@ -1,7 +1,8 @@
 ---
 /**
- * One shared component (registry/components): what it is, who uses it
- * (each verifier with its impact and value) and their combined value, what
+ * One shared component (registry/components) on the shared stack: what it
+ * is, the projects built on it (each with its risk level and value over the
+ * verifiers that rely on the component, AppList) and their combined value, what
  * it is built on (trusted setup, other components), its migration, contracts
  * and evidence. A component has no impact and no value of its own. Setup
  * kind, key form and ceremony details are not shown. Registry text is
@@ -10,12 +11,12 @@
  */
 import type { GetStaticPaths } from 'astro';
 import Base from '../../layouts/Base.astro';
-import Banner from '../../components/Banner.astro';
-import ImpactMark from '../../components/ImpactMark.astro';
 import ProjectIcon from '../../components/ProjectIcon.astro';
 import MigrationSteps from '../../components/MigrationSteps.astro';
-import UsdValue from '../../components/UsdValue.astro';
+import AppList from '../../components/docs/AppList.astro';
+import InfoTip from '../../components/InfoTip.astro';
 import type { VerifierRow } from '@lib/aggregate';
+import { groupApps } from '@lib/stack';
 import { getData } from '../../utils/data';
 import { explorerUrl } from '../../config';
 import { getStrings } from '../../i18n';
@@ -40,6 +41,8 @@ const used = summary.users.length > 0;
 const targets: Record<string, string> = t.targets;
 const target = c.migration.target ? (targets[c.migration.target] ?? c.migration.target) : null;
 
+const apps = groupApps(summary.users);
+
 /** For a user reached through something else: the components and verifiers it is built on directly. */
 const through = (r: VerifierRow): string | null => {
   if (direct.has(r.key)) return null;
@@ -50,10 +53,10 @@ const through = (r: VerifierRow): string | null => {
   ];
   return names.length > 0 ? p.through(new Intl.ListFormat(L, { type: 'conjunction' }).format(names)) : null;
 };
+const notes = new Map(summary.users.flatMap((r) => (through(r) ? [[r.key, through(r)!] as const] : [])));
 ---
 
 <Base title={`${c.name} · ${t.site.titleSuffix}`} description={p.metaDescription(c.name)}>
-  <Banner slot="banner" finding={data.banner} exposedLink={false} />
   <div class="wrap">
     <nav class="crumbs" aria-label={t.project.breadcrumbLabel}>
       <a href="/components/">{p.breadcrumb}</a>
@@ -67,7 +70,7 @@ const through = (r: VerifierRow): string | null => {
         <h1>{c.name}</h1>
         <p class="meta">
           <span>{t.componentKinds[c.kind]}</span>
-          {used && <span>{t.project.verifiers(summary.users.length)}</span>}
+          {used && <span>{t.components.projects(apps.length)}</span>}
           {
             c.website && (
               <a href={c.website} rel="noopener noreferrer">
@@ -80,7 +83,10 @@ const through = (r: VerifierRow): string | null => {
       {
         used && (
           <div class="total">
-            <span class="kicker">{p.value}</span>
+            <span class="kicker">
+              {p.value}
+              <InfoTip text={t.terms.dependenceTip} align="end" />
+            </span>
             <span class="num value" title={summary.total.usd !== null ? usdFull(summary.total.usd, L) : undefined}>
               {usdCompact(summary.total.usd, L)}
             </span>
@@ -88,34 +94,26 @@ const through = (r: VerifierRow): string | null => {
         )
       }
     </header>
-    {used && <p class="desc small muted">{p.valueNote}</p>}
-    {c.description && <p class="desc">{c.description}</p>}
+    {used && <p class="desc fine">{p.valueNote}</p>}
 
-    <section class="block" aria-labelledby="users-h">
+    <section class="block users" aria-labelledby="users-h">
       <h2 id="users-h">{p.users}</h2>
       {
         !used ? (
           <p class="muted">{p.usersNone}</p>
         ) : (
-          <ul class="users">
-            {summary.users.map((r) => (
-              <li>
-                <span class="who">
-                  <ProjectIcon id={r.project.id} name={r.project.name} size={20} />
-                  <a href={`/projects/${r.project.id}/#${r.verifier.id}`}>{r.project.name}</a>
-                  <span class="muted">{r.verifier.name}</span>
-                  {through(r) && <span class="small muted">{through(r)}</span>}
-                </span>
-                <ImpactMark impact={r.impact} />
-                <span class="usd">
-                  <UsdValue row={r} />
-                </span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p class="lead">
+              {p.usersLead(apps.length, summary.users.length)}
+              <InfoTip text={t.terms.verifierTip} />
+            </p>
+            <AppList apps={apps} notes={notes} />
+          </>
         )
       }
     </section>
+
+    {c.description && <p class="desc">{c.description}</p>}
 
     <div class="cols">
       <dl>
@@ -139,7 +137,7 @@ const through = (r: VerifierRow): string | null => {
                 {c.trustedSetup && (
                   <li>
                     <span class="small muted">{p.trustedSetup}:</span>{' '}
-                    <a href={`/components/#setup-${c.trustedSetup}`}>{setupName(c.trustedSetup)}</a>
+                    <a href={`/components/#trusted-setup-${c.trustedSetup}`}>{setupName(c.trustedSetup)}</a>
                   </li>
                 )}
                 {summary.builtOn.map((x) => (
@@ -181,6 +179,7 @@ const through = (r: VerifierRow): string | null => {
           <dt>{p.migration}</dt>
           <dd>
             <MigrationSteps stage={c.migration.stage} />
+            <span class="small muted">{p.migrationNote}</span>
             {target && <span class="small">{`${p.target}: ${target}`}</span>}
             {c.migration.note && <span class="small">{c.migration.note}</span>}
             <span class="small muted">{`${p.updated} ${date(c.migration.updatedAt, L)}`}</span>
@@ -283,34 +282,27 @@ const through = (r: VerifierRow): string | null => {
     max-width: 75ch;
     color: var(--text-2);
   }
+  .desc.fine {
+    margin-top: 8px;
+    color: var(--fine);
+  }
   .block {
     margin-top: 32px;
   }
   .users {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border-top: 1px solid var(--line);
+    max-width: 880px;
+    padding: 18px 20px 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
   }
-  .users li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 14rem 10rem;
-    align-items: center;
-    gap: 6px 20px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
+  .users h2 {
+    margin-bottom: 4px;
   }
-  .who {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 8px;
-  }
-  .who a {
-    font-weight: 700;
-  }
-  .usd {
-    justify-self: end;
+  .users .lead {
+    margin-bottom: 10px;
+    font-size: 0.875rem;
+    color: var(--text-2);
   }
   .cols {
     display: grid;
@@ -361,12 +353,8 @@ const through = (r: VerifierRow): string | null => {
     min-width: 4.5rem;
   }
   @media (max-width: 800px) {
-    .cols,
-    .users li {
+    .cols {
       grid-template-columns: 1fr;
-    }
-    .usd {
-      justify-self: start;
     }
     .head {
       grid-template-columns: auto minmax(0, 1fr);

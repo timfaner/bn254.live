@@ -1,0 +1,378 @@
+---
+/**
+ * Module 5 of the overview: migration progress. The title counts completed
+ * verifiers over every verifier row; the bar splits the verifiers counted in
+ * the total by stage, by value (default) or by count, most advanced first.
+ * "Completed" always has a mark, even at zero. Two callouts follow: the
+ * projects whose contracts cannot be upgraded, and those with no public
+ * response yet, with a link for teams to send an update.
+ *
+ * The rules (counted rows as denominator, unknown stages apart) are those of
+ * migrationSummary in lib/aggregate.ts; the segments come from
+ * site/utils/home.ts.
+ */
+import type { Dashboard, ProjectSummary } from '@lib/aggregate';
+import ProjectIcon from '../ProjectIcon.astro';
+import { getStrings } from '../../i18n';
+import { isExternal, submitUpdateUrl } from '../../config';
+import { percent, usdCompact } from '../../utils/format';
+import { migrationFigures, migrationSegments, projectsAtStage, type MigrationSegment } from '../../utils/home';
+
+interface Props {
+  dashboard: Dashboard;
+  projects: ProjectSummary[];
+}
+const { dashboard: d, projects } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const m = t.overview.migration;
+const ext = t.site.footer.external;
+const mig = d.migration;
+const figs = migrationFigures(d.rows, mig);
+const segments = migrationSegments(mig);
+const counted = d.counted.length;
+
+const immutableShare = mig.immutable.readings > 0 ? percent(mig.immutable.usdShare, L) : null;
+const silentStage = mig.stages.find((s) => s.stage === 'no-response')!;
+const silentShare = silentStage.readings > 0 ? percent(silentStage.usdShare, L) : null;
+const locked = projects.filter((p) => p.immutable);
+const silent = projectsAtStage(projects, 'no-response');
+const update = submitUpdateUrl();
+
+const name = (s: MigrationSegment) => (s.key === 'no-response' ? m.noResponse : t.stages[s.key].name);
+const modes = [
+  { key: 'value', label: m.byValue, share: (s: MigrationSegment) => s.usdShare },
+  { key: 'count', label: m.byCount, share: (s: MigrationSegment) => s.countShare },
+] as const;
+const figure = (mode: (typeof modes)[number]['key'], s: MigrationSegment) =>
+  mode === 'value' ? percent(s.usdShare, L) : `${s.count} (${percent(s.countShare, L)})`;
+---
+
+<section class="mig panel" id="migration" aria-labelledby="mig-title">
+  <header class="head">
+    <p class="eyebrow">{m.eyebrow}</p>
+    <h2 id="mig-title">{m.title(figs.completed, figs.all)}</h2>
+    <p class="sub">
+      {m.rule}
+      {mig.immutable.count > 0 && ` ${m.immutable(mig.immutable.count, immutableShare)}`}
+    </p>
+  </header>
+
+  {
+    counted > 0 && (
+      <div class="bars" data-ranged>
+        <div class="bar-head" data-ranges hidden>
+          <span class="bar-label" id="mig-mode-label">
+            {m.show}
+          </span>
+          <div class="seg-control" role="group" aria-labelledby="mig-mode-label">
+            {modes.map((mode, i) => (
+              <button type="button" data-range={mode.key} aria-pressed={String(i === 0)}>
+                {mode.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {modes.map((mode, i) => (
+          <div class="mode" data-panel={mode.key} hidden={i !== 0}>
+            <div class="bar" role="img" aria-label={`${m.ariaLabel(mode.label)}: ${segments.map((s) => `${name(s)} ${figure(mode.key, s)}`).join(', ')}`}>
+              {segments.map((s) => {
+                const share = mode.share(s) ?? 0;
+                return (
+                  (share > 0 || s.key === 'completed') && (
+                    <span
+                      class:list={['seg', `st-${s.key}`, { marker: share === 0 }]}
+                      style={`flex-grow:${share}`}
+                      title={`${name(s)}: ${figure(mode.key, s)}`}
+                    >
+                      {share >= 0.12 && (
+                        <span class="seg-text" aria-hidden="true">
+                          {name(s)} <span class="num">{percent(share, L)}</span>
+                        </span>
+                      )}
+                    </span>
+                  )
+                );
+              })}
+            </div>
+            <ul class="legend">
+              {segments.map((s) => (
+                <li class:list={{ zero: (mode.share(s) ?? 0) === 0 }}>
+                  <span class={`sw st-${s.key}`} aria-hidden="true" />
+                  <span class="name">{name(s)}</span>
+                  <span class="num">{figure(mode.key, s)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <p class="fine">
+          {m.base(counted)} <a href="/methodology/#stages">{m.stagesLink}</a>
+        </p>
+      </div>
+    )
+  }
+
+  {
+    (locked.length > 0 || silent.length > 0) && (
+      <div class="callouts">
+        {locked.length > 0 && (
+          <div class="callout locked">
+            <h3>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+                <rect x="2" y="5.2" width="8" height="5.8" rx="1" fill="currentColor" />
+                <path d="M3.9 5.4V3.9a2.1 2.1 0 0 1 4.2 0v1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+              </svg>
+              {m.cannotUpgrade(mig.immutable.count, immutableShare)}
+            </h3>
+            <ul>
+              {locked.map((p) => (
+                <li>
+                  <a href={`/projects/${p.project.id}/`}>
+                    <ProjectIcon id={p.project.id} name={p.project.name} size={18} />
+                    {p.project.name}
+                  </a>
+                  {p.usd !== null && <span class="num muted">{usdCompact(p.usd, L)}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {silent.length > 0 && (
+          <div class="callout silent">
+            <h3>
+              <span class="dot" aria-hidden="true" />
+              {m.silent(silentShare)}
+            </h3>
+            <ul>
+              {silent.map((p) => (
+                <li>
+                  <a href={`/projects/${p.project.id}/`}>
+                    <ProjectIcon id={p.project.id} name={p.project.name} size={18} />
+                    {p.project.name}
+                  </a>
+                  {p.usd !== null && <span class="num muted">{usdCompact(p.usd, L)}</span>}
+                </li>
+              ))}
+            </ul>
+            <p class="ask">
+              {m.teamAsk}{' '}
+              <a href={update} rel={isExternal(update) ? 'noopener' : undefined}>
+                {m.submit}
+                {isExternal(update) && ` ${ext}`}
+              </a>
+            </p>
+          </div>
+        )}
+      </div>
+    )
+  }
+</section>
+
+<style>
+  .mig {
+    display: grid;
+    gap: 18px;
+  }
+  .head {
+    display: grid;
+    gap: 8px;
+  }
+  .eyebrow {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  h2 {
+    font-size: clamp(1.375rem, 2.4vw, 1.75rem);
+    font-weight: 780;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .sub {
+    max-width: 72ch;
+    color: var(--text-2);
+  }
+  .bars {
+    display: grid;
+    gap: 12px;
+  }
+  .bar-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .bar-head[hidden],
+  .mode[hidden] {
+    display: none;
+  }
+  .bar-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .mode {
+    display: grid;
+    gap: 12px;
+  }
+  .bar {
+    display: flex;
+    height: 34px;
+    gap: 2px;
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .seg {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    flex-basis: 0;
+  }
+  .seg.marker {
+    flex: 0 0 4px;
+  }
+  .seg-text {
+    padding: 0 10px;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .st-completed {
+    background: var(--ok);
+    color: #fff;
+  }
+  .st-mainnet-live {
+    background: color-mix(in srgb, var(--ok) 70%, var(--text-2));
+    color: var(--bg);
+  }
+  .st-audited {
+    background: color-mix(in srgb, var(--ok) 45%, var(--text-2));
+    color: var(--bg);
+  }
+  .st-testnet {
+    background: color-mix(in srgb, var(--ok) 25%, var(--text-2));
+    color: var(--bg);
+  }
+  .st-plan-announced {
+    background: var(--text-2);
+    color: var(--bg);
+  }
+  .st-acknowledged {
+    background: color-mix(in srgb, var(--text-2) 45%, var(--track));
+    color: var(--text);
+  }
+  .st-no-response {
+    background: var(--impact-guarded);
+    color: var(--impact-guarded-ink);
+  }
+  .st-unknown {
+    background: var(--track);
+    background-image: repeating-linear-gradient(135deg, rgb(127 127 127 / 0.25) 0 2px, transparent 2px 6px);
+    color: var(--text-2);
+  }
+  .legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    font-size: 0.875rem;
+  }
+  .legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .legend .name {
+    font-weight: 650;
+  }
+  .legend .zero .name,
+  .legend .zero .num {
+    color: var(--muted);
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+  }
+
+  .callouts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 760px) {
+    .callouts {
+      grid-template-columns: 1fr;
+    }
+  }
+  .callout {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+  .callout.locked {
+    border-left: 3px solid var(--risk-immutable-line);
+  }
+  .callout.silent {
+    border-left: 3px solid var(--impact-guarded);
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9375rem;
+    font-weight: 720;
+  }
+  .locked h3 {
+    color: var(--risk-immutable-ink);
+  }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--impact-guarded);
+  }
+  .callout ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .callout li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .callout li a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+  .ask {
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .ask a {
+    font-weight: 600;
+  }
+</style>
+
+<script>
+  import '../../scripts/ranges';
+</script>

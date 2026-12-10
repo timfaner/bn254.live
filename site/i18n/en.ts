@@ -10,13 +10,33 @@
  * estimates, who said what): that comes from registry/findings.yaml.
  *
  * Vocabulary (one word per concept): the site records "projects" and
- * "shared components"; a project lists its "verifiers", the unit of record;
- * every verifier answers the same four questions (`questions`), and the
- * third one decides its impact, shown as "Impact" with the impact's name;
- * the summed value is "the total"; a collector run is
- * an "update"; a stale reading is a "last known value"; a missing figure is
- * "not tracked" (no source) or "no data" (nothing collected yet); timeline
- * findings are "entries" and chart markers are "events".
+ * "shared components" (the "shared stack" in navigation); a project lists
+ * its "verifiers", the unit of record; every verifier answers the same four
+ * questions (`questions`), and the third one decides its impact, shown as
+ * "Impact" with the impact's name; the summed value is "the total"; a
+ * collector run is an "update"; a stale reading is a "last known value"; a
+ * missing figure is "not tracked" (no source) or "no data" (nothing
+ * collected yet); timeline findings are "entries" and chart markers are
+ * "events".
+ *
+ * Projects versus verifiers: user-facing headings, search, cards and
+ * project-level counts say "projects" (or "apps"); "verifiers" (or
+ * "contracts") appear only in technical detail, migration counting and
+ * detail pages, and the first use on a page carries an ⓘ with
+ * `terms.verifierTip`.
+ *
+ * Risk labels (`risk`, one set everywhere, for projects and verifiers):
+ * "Direct exposure", "With safeguard", "Non-TVL dependency" (what used to
+ * read "not counted": nothing of it is in the total), plus the "Immutable"
+ * overlay. `impacts.*.name` uses the same words for verifier impacts.
+ *
+ * Disclosure marks (styles in site/styles/global.css):
+ *  - `*` after a number is reserved for security estimates that are NOT
+ *    peer reviewed ("68*"), via Unreviewed.astro with `terms.unreviewed`;
+ *  - `ⓘ` is reserved for counting-boundary notes (dependence, not expected
+ *    loss; excluded untracked verifiers; project versus verifier), via
+ *    InfoTip.astro with the `terms.*Tip` strings;
+ *  - `.fine` is footnote and disclaimer text.
  */
 import type {
   Category,
@@ -37,6 +57,7 @@ import type {
   VerifierStatus,
 } from '@schema/registry';
 import type { Finding, FindingKind } from '@schema/findings';
+import type { RiskLevel } from '@lib/aggregate';
 import type { Question } from '../config';
 
 type Review = Finding['review'];
@@ -64,57 +85,292 @@ export const en = {
       label: 'Sections',
       overview: 'Overview',
       projects: 'Projects',
-      components: 'Shared components',
+      components: 'Shared stack',
       research: 'Research',
       methodology: 'Methodology',
     },
+    /** The update stamp at the right of the header. */
+    sync: {
+      /** `when` is already formatted, e.g. "Dec 9, 22:49 UTC". */
+      synced: (when: string) => `Synced ${when}`,
+      never: 'Not synced yet',
+      /**
+       * Shown on hover and focus of the amber dot when the latest update is
+       * overdue. Client-side template: {hours} is replaced with the age.
+       */
+      overdue: (refreshHours: number) =>
+        `The last update is {hours} hours old; updates run every ${refreshHours} hours, so the next may be delayed.`,
+      overdueLabel: 'Update overdue',
+    },
     footer: {
+      label: 'Site information',
+      disclaimerTitle: 'Disclaimer',
+      disclaimer: [
+        'Figures measure dependence on BN254, not expected loss.',
+        'Nothing here is investment advice.',
+        'Security estimates are claims by the people named; * marks those not peer reviewed.',
+      ],
+      sourcesTitle: 'Data sources',
       sources: (hours: number) =>
-        `Data from DefiLlama, ETHBEAT (formerly L2BEAT) and a curated public registry, updated every ${hours} hours.`,
-      notAdvice: 'Figures measure dependence on BN254, not expected losses. Nothing here is investment advice.',
-      contribute: 'Corrections and additions:',
-      contributeLink: 'how to contribute',
+        `DefiLlama, ETHBEAT (formerly L2BEAT) and a curated public registry. Live values are updated every ${hours} hours.`,
+      methodologyLink: 'Methodology',
+      contributeTitle: 'Contribute',
+      teamQuestion: 'Are you from a tracked team?',
+      submitUpdate: 'Submit a migration update',
+      corrections: 'Corrections and additions',
+      /** After a link that leaves the site. */
+      external: '↗',
     },
   },
 
-  banner: {
-    tag: 'Alert',
+  /** Risk labels for projects and verifiers (RiskTag.astro). One-sentence tips. */
+  risk: {
+    direct: {
+      name: 'Direct exposure',
+      tip: 'Only BN254 guards these funds. No pause or multisig fallback.',
+    },
+    guarded: {
+      name: 'With safeguard',
+      tip: 'Relies on pause switches, multisigs, or dispute windows — not a BN254 fix.',
+    },
+    'non-tvl': {
+      name: 'Non-TVL dependency',
+      tip: 'No locked TVL counted, but relies on BN254 for identity, login, bridges, or proofs.',
+    },
+    immutable: {
+      name: 'Immutable',
+      tip: 'Contract cannot be upgraded. Exposure only drops as users withdraw.',
+    },
+  } satisfies Record<RiskLevel | 'immutable', { name: string; tip: string }>,
+
+  /** Disclosure notes shared by every page (InfoTip.astro, Unreviewed.astro). */
+  terms: {
+    /** ⓘ on the first use of "verifier" on a page. */
+    verifierTip: 'A single project can run multiple BN254 verifier contracts (e.g., v1 and v2).',
+    /** ⓘ beside the total or any USD figure that heads a section. */
+    dependenceTip: 'Measures dependence, not expected loss.',
+    /** ⓘ beside a total that leaves out verifiers without a figure. */
+    untrackedTip: (n: number) => `Excludes ${plural(n, 'untracked verifier', 'untracked verifiers')}.`,
+    /** Screen-reader name of an ⓘ when the caller gives none. */
+    infoLabel: 'More information',
+    /** The `*` after an unreviewed estimate; `date` already formatted. */
+    unreviewed: (date: string) => `Unreviewed claim, ${date}`,
   },
 
-  /** The plain-words introduction on the overview (Primer.astro). General facts only. */
+  /**
+   * The overview's plain words (home/Hero.astro, home/ExposureCheck.astro):
+   * what BN254 is, the folded basics, and the exposure check. General facts
+   * only; `intro.narrowing` is a statement about the research and is shown
+   * only when registry/findings.yaml supports it.
+   */
   primer: {
-    title: 'Does this concern you?',
-    lead: 'Only if you hold funds in, or rely on, an application that checks BN254 proofs or signatures. ETH and tokens in an ordinary Ethereum wallet do not.',
-    searchLabel: 'Find an application',
-    searchPlaceholder: (n: number) => `Search ${plural(n, 'project', 'projects')}`,
-    noMatch: 'Not among the projects tracked here.',
-    allLink: 'All projects',
-    notCounted: 'Not counted',
-    directLabel: 'Directly affected, largest first:',
+    intro: {
+      what: 'BN254 is the cryptographic curve securing many Ethereum rollups, privacy pools, and ZK apps.',
+      /** Shown only when findings.yaml has a claim newer than, and below, the latest reviewed estimate. */
+      narrowing: 'Recent research suggests its security margin may be narrowing faster than expected.',
+      broken: 'If broken, attackers could forge proofs and drain funds without stealing private keys.',
+    },
     basics: {
-      summary: 'What is BN254, and what would “broken” mean?',
+      summary: 'How BN254 works',
       paras: [
         'BN254 (also called alt_bn128) is an elliptic curve that software uses to check zero-knowledge proofs and some signatures. Ethereum has supported it since 2017, so rollups, privacy pools, bridges and login systems were built on it.',
         'Its security rests on one hard maths problem, the discrete logarithm. If solving it becomes cheap enough, an attacker can forge a proof or signature that a contract accepts as genuine, and take what it guards without stealing anyone’s keys.',
       ],
     },
+    /** Module 2 of the overview: search and filter every tracked app. */
+    check: {
+      title: 'Check your exposure',
+      lead: 'Standard ETH wallets (MetaMask, hardware wallets) are not affected. Exposure only applies if you hold funds in, or rely on, an app that verifies BN254 proofs or signatures.',
+      searchLabel: 'Search tracked apps',
+      /** `examples` are names of tracked projects. */
+      searchPlaceholder: (n: number, examples: string[]) =>
+        `Search ${plural(n, 'tracked app', 'tracked apps')}${examples.length > 0 ? ` (e.g. ${examples.join(', ')})` : ''}…`,
+      filterLabel: 'Show apps by risk',
+      /** A filter chip: the label and the number of apps it shows. */
+      chip: (name: string, n: number) => `${name} (${n})`,
+      immutableChip: 'Immutable / can’t upgrade',
+      /** Result count for the live region; client-side templates, {n} is replaced. */
+      countOne: '1 app shown',
+      countMany: '{n} apps shown',
+      noMatch: 'Not among the apps tracked here.',
+      allLink: (n: number) => `All ${plural(n, 'project', 'projects')} →`,
+      /** Migration status of an app in plain words. */
+      cannotUpgrade: 'Cannot upgrade',
+      /** After the use of an app whose value is not tracked. */
+      notTracked: 'value not tracked',
+      colStatus: 'Migration',
+    },
   },
   overview: {
     pageTitle: (usd: string | null) =>
-      usd ? `${usd} resting on BN254 · bn254.live` : 'Value resting on BN254 · bn254.live',
+      usd ? `${usd} relies on BN254 · bn254.live` : 'What relies on BN254 · bn254.live',
     shareDescription: (usd: string | null, finding: string | null) =>
       [
-        usd ? `${usd} rests on the BN254 curve.` : 'What relies on the BN254 curve.',
+        usd ? `${usd} relies on the BN254 curve.` : 'What relies on the BN254 curve.',
         finding ? `Latest: ${finding}.` : '',
-        'Value and migration progress, updated every few hours.',
+        'Value at risk, security estimates and migration progress, updated every few hours.',
       ]
         .filter(Boolean)
         .join(' '),
-    headlineLabel: 'Value resting on BN254',
-    headlineSub:
-      'Value guarded by proofs and signatures checked on the BN254 curve, which can be forged if the curve is broken. This measures dependence, not expected loss.',
-    pending: 'Data pending: no update has completed yet. Numbers appear after the first update.',
-    noReadings: 'No verifier has data in the latest update yet.',
+
+    /** Module 1: the title, the plain-words intro and three key figures. */
+    hero: {
+      /** `usd` already formatted. */
+      title: (usd: string) => `${usd} relies on BN254.`,
+      titlePending: 'What relies on BN254',
+      noneMigrated: 'No deployment has migrated off it yet.',
+      /** `pct` of the counted value whose migration has completed. */
+      someMigrated: (pct: string) => `${pct} of value has migrated off it.`,
+      pending: 'Data pending: no update has completed yet. Numbers appear after the first update.',
+      cardsLabel: 'Key figures',
+      threat: {
+        eyebrow: 'Security estimate',
+        unit: 'bits',
+        /** Under a claim below the latest reviewed estimate. */
+        downFrom: (bits: number, date: string) => `Down from ${bits} bits (reviewed, ${date})`,
+        /** Under a claim that is not below it. */
+        reviewedAlso: (bits: number, date: string) => `Latest reviewed estimate: ${bits} bits (${date})`,
+        /** Under the reviewed estimate when no later claim exists. */
+        reviewedOnly: (date: string) => `Latest reviewed estimate (${date})`,
+        /** `review` is reviews.*.name; `def` its definition. */
+        footnote: (review: string, date: string, def: string) => `* ${review} claim (${date}). ${def}`,
+        none: 'No published estimate yet',
+      },
+      scale: {
+        eyebrow: 'Value on BN254',
+        tipLabel: 'About this total',
+        direct: (usd: string) => `${usd} directly exposed`,
+        immutable: (n: number) => `${plural(n, 'immutable contract', 'immutable contracts')} cannot be upgraded`,
+      },
+      migration: {
+        eyebrow: 'Migrations completed',
+        of: (done: number, all: number) => `${done} of ${all}`,
+        unit: 'verifiers',
+        planned: (pct: string) => `${pct} have announced plans`,
+        byValue: 'by value',
+        noResponse: (pct: string) => `${pct} have made no public response`,
+      },
+      /** The strip under the cards: the latest banner entry of the research timeline. */
+      latest: {
+        label: 'Latest',
+        /** `review` is reviews.*.name. */
+        meta: (date: string, review: string) => `(${date}, ${review})`,
+        timeline: 'Full timeline ↓',
+      },
+      /** Link to a finding's first source, worded by its kind. */
+      readSource: {
+        advisory: 'Read advisory',
+        paper: 'Read paper',
+        record: 'See record',
+        statement: 'Read statement',
+        incident: 'Read report',
+      } satisfies Record<FindingKind, string>,
+    },
+
+    /** Module 3: published security estimates. */
+    threat: {
+      eyebrow: 'The threat',
+      /** The title up to the claimed figure; its `*` and `titleEnd` follow. */
+      titleStart: (from: number, to: number) => `Security estimates dropped from ${from} to ${to}`,
+      /** `span` from `span()`. */
+      titleEnd: (span: string) => ` bits in ${span}`,
+      span: (days: number) =>
+        days < 14 ? plural(Math.max(days, 1), 'day', 'days') : plural(Math.round(days / 7), 'week', 'weeks'),
+      titleNeutral: 'Published security estimates for BN254',
+      sub: 'Modern cryptography targets 128 bits. Below 80 bits is generally considered within reach of well-funded attackers. Each bit lost halves the work required to forge a proof.',
+      ariaLabel: (weeks: number) => `Published security estimates for BN254 in bits, last ${weeks} weeks`,
+      axis: 'Bits of security',
+      /** A claim that is not peer reviewed, with the footnote mark; `n` same-day claims of one value share a label. */
+      claim: (bits: number, n: number) => (n > 1 ? `${bits}* ×${n}` : `${bits}*`),
+      /** The label on the reviewed line. */
+      line: (bits: number) => `${bits} reviewed`,
+      threshold: '80-bit threshold',
+      zone: 'Sub-80-bit zone',
+      /** Above the plot when the axis stops below 128. */
+      standard: '128-bit standard is above this range',
+      legendReviewed: 'Peer-reviewed estimate',
+      legendClaims: 'Unreviewed claims (*)',
+      /** Tooltip of a point: who said it (the entry's title), when, and its review status. */
+      point: (title: string, date: string, review: string) => `${date} · ${review}: ${title}`,
+      footnote:
+        '* Not peer reviewed: a preprint, a figure stated without a public derivation, or a disputed claim. A bit count is not a price or a date; it leaves out memory and hardware.',
+      table: (n: number) => `View all ${plural(n, 'estimate', 'estimates')} (table)`,
+      col: { date: 'Date', estimate: 'Estimate', review: 'Review status', source: 'Source' },
+      researchLink: 'See the full research log →',
+    },
+
+    /** Module 4: where the value sits, and what relies on BN254 without holding value. */
+    impact: {
+      eyebrow: 'Impact & blast radius',
+      /** `direct` and `guarded` are formatted USD. */
+      title: (direct: string, guarded: string) => `${direct} has no safeguard; ${guarded} relies on fallback controls`,
+      titleNeutral: 'Where the value sits',
+      groupBy: 'Group by',
+      byRisk: 'Risk level',
+      byUse: 'Use case',
+      ariaLabel: 'Value relying on BN254: one tile per verifier, area in proportion to its value',
+      /** After a risk name in the key: its value and share of the total. */
+      legendValue: (usd: string, pct: string) => `${usd} · ${pct}`,
+      empty: 'No values to draw yet.',
+      nonTvl: {
+        title: 'Beyond locked funds: critical systems using BN254',
+        note: 'These systems do not hold counted TVL, but a broken curve could allow forged identities, fake solvency proofs, or compromised bridges.',
+      },
+      /** Summary of the folded verifier table. */
+      raw: (tracked: number, untracked: number, noData: number, nonTvl: number) =>
+        `View raw breakdown by verifier (${[
+          `${tracked} tracked`,
+          untracked > 0 && `${untracked} untracked`,
+          noData > 0 && `${noData} with no data`,
+          nonTvl > 0 && `${nonTvl} non-TVL`,
+        ]
+          .filter(Boolean)
+          .join(', ')})`,
+      col: { verifier: 'Project / verifier', risk: 'Risk', use: 'Use', usd: 'Value', stage: 'Migration' },
+      notTracked: 'Not tracked',
+      noData: 'No data',
+      allLink: (n: number) => `Browse all ${verifiers(n)} on the projects page →`,
+    },
+
+    /** Module 5: how far migration has come. */
+    migration: {
+      eyebrow: 'Migration status',
+      title: (done: number, all: number) => `${done} of ${verifiers(all)} ${done === 1 ? 'has' : 'have'} finished migrating`,
+      rule: 'A migration only completes when the BN254 verification path is switched off.',
+      /** `pct` is a share of the tracked value, or null without readings. */
+      immutable: (n: number, pct: string | null) =>
+        `${plural(n, 'immutable contract', 'immutable contracts')}${pct ? ` (${pct} of tracked value)` : ''} cannot be upgraded — ${n === 1 ? 'its' : 'their'} exposure only falls as users withdraw.`,
+      show: 'Show',
+      byValue: 'By value',
+      byCount: 'By count',
+      ariaLabel: (mode: string) => `Migration stages of the verifiers in the total, ${mode.toLowerCase()}`,
+      noResponse: 'No public response',
+      /** Under the bar: what its shares are of. */
+      base: (n: number) => `Shares of the ${verifiers(n)} counted in the total. By value uses the latest update.`,
+      stagesLink: 'What each stage means',
+      cannotUpgrade: (n: number, pct: string | null) =>
+        `Cannot be upgraded (${plural(n, 'contract', 'contracts')}${pct ? ` · ${pct} of value` : ''})`,
+      silent: (pct: string | null) => `No public response yet${pct ? ` (${pct} of value)` : ''}`,
+      teamAsk: 'Are you from this team?',
+      submit: 'Submit an update',
+    },
+
+    /** Module 6: the total over time, folded. */
+    history: {
+      summary: (first: string, firstDate: string, last: string) =>
+        `Historical value trend (${first} on ${firstDate} → ${last} now, incl. price moves)`,
+      summaryPlain: 'Historical value trend',
+      caveat: 'USD includes token price moves, so a falling total does not by itself show withdrawals.',
+      ariaLabel: 'The total over time',
+      single: (date: string, usd: string) => `Only one day of data so far (${date}): ${usd}.`,
+      csv: 'Download CSV',
+    },
+
+    /** In the verifier table (VerifierRow): a row's part of the total. */
+    shareOf: (pct: string) => `${pct} of the total`,
+    /** A security estimate in bits (StepChart.astro on the research page). */
+    estimateValue: (bits: number) => `~${bits} bits`,
+    /** Notes inside the ⓘ of the total, after terms.dependenceTip. */
     includesStale: (n: number) =>
       `Includes ${plural(n, 'last known value', 'last known values')}: the latest update failed for ${n === 1 ? 'that verifier' : 'those verifiers'}.`,
     /** `untracked` of the `n` have no figure because we do not track one; the rest have no data yet. */
@@ -124,112 +380,6 @@ export const en = {
         : untracked === 0
           ? `Excludes ${verifiers(n)} with no data.`
           : `Excludes ${verifiers(n)} without a figure: ${untracked} not tracked, ${n - untracked} with no data.`,
-    /** Fig. 1's title on the overview: the security estimates of the last weeks. */
-    estimatesTitle: 'How close is a break?',
-    recentAll: 'Research timeline',
-    /** Fig. 1 on the overview (RecentEstimates.astro): estimates in bits over the last weeks. */
-    estimateChart: {
-      ariaLabel: (weeks: number) => `Published security estimates for BN254 in bits, last ${weeks} weeks`,
-      /** A claim that is not peer reviewed, with the footnote mark; `n` same-day claims of one value share a label. */
-      claim: (bits: number, n: number) => (n > 1 ? `${bits}* ×${n}` : `${bits}*`),
-      /** The label on the reviewed line. */
-      line: (bits: number) => `${bits} reviewed`,
-      /** After each number in the lead above the chart. */
-      unit: 'bits',
-      axis: 'Bits of security',
-      /** Tooltip of a point: the entry's title and date. */
-      point: (title: string, date: string) => `${title} (${date})`,
-      footnoteHtml:
-        '* Not peer reviewed: a preprint, a figure stated without a public derivation, or a disputed claim. Who made each one, and how it was received: <a href="/research/">research timeline</a>.',
-      caption: (weeks: number, from: string, to: string) =>
-        `Published estimates of BN254’s security in bits, from ${from} to ${to} (the last ${weeks} weeks).`,
-      captionLine: (carried: string | null) =>
-        `The solid line is the latest reviewed estimate at each date${carried ? `, starting with the one of ${carried}, made before these weeks` : ''}.`,
-      captionClaims: (n: number) =>
-        n === 0
-          ? 'No other estimate was published in these weeks.'
-          : `${plural(n, 'claim', 'claims')} in these weeks, each marked *: not peer reviewed.`,
-      captionTrend: 'The dashed line joins the claims in date order, starting from the reviewed estimate; it is not an estimate itself.',
-      /** In the list of the chart's figures. */
-      reviewedTag: 'reviewed',
-      carriedTag: 'reviewed, before these weeks',
-    },
-    /** The impact-level stacks on the methodology page (stack/Explainer). */
-    explainer: {
-      exampleOf: (name: string) => `Example: ${name}`,
-      none: 'No verifiers recorded yet.',
-    },
-    /** Verifiers drawn in a chart group: only those with a figure. */
-    withData: (n: number) => `${verifiers(n)} with value data`,
-
-    estimatesLabel: 'Published security estimates',
-    estimateReviewed: 'Latest reviewed estimate',
-    estimateClaimed: (hasReviewed: boolean) => (hasReviewed ? 'Lowest claim since' : 'Lowest claim'),
-    estimateValue: (bits: number) => `~${bits} bits`,
-    estimatesNote: 'Claims by the people named, not measurements by this site. Unreviewed figures have no public, checked derivation.',
-    /** What a figure in bits means; shown under the estimates. */
-    bits: {
-      title: 'What the bits mean',
-      scale: `${bitsGloss} Each bit fewer halves the work.`,
-      /** `factor` is 2^(reviewed − claimed), already formatted. */
-      gap: (reviewed: number, claimed: number, factor: string) =>
-        `${claimed} bits is about ${factor} times less work than ${reviewed} bits.`,
-      caveat:
-        'A bit count is not a price or a date. It leaves out memory, hardware and running time, and sources count operations differently, so two figures are not always comparable.',
-    },
-    /** Before a finding's `inPractice` text: what its source says the attack would take. */
-    inPractice: 'In practice, per the source:',
-    lastUpdated: 'Last updated',
-    notYet: 'no update yet',
-    cadence: (hours: number) => `updated every ${hours} hours`,
-    overdue: 'This update is older than expected. The next one may be delayed, so figures may be out of date.',
-
-    /** Fig. 2 on the overview (UsageRing.astro): verifiers, or the total, by what BN254 is used for. */
-    figUsage: 'What BN254 is used for',
-    /** Fig. 2's title when the total has a figure: the use holding the largest part of it. */
-    figUsageTitle: (usage: string, pct: string, n: number, all: number) =>
-      `${usage}: ${pct} of the total, from ${n} of the ${verifiers(all)}`,
-    figUsageCaption: (n: number, uncounted: number) =>
-      `Each segment is the verifiers with that use, as a share of all ${verifiers(n)} recorded${uncounted > 0 ? `, including the ${uncounted} not counted in the total` : ''}.`,
-    figUsageCaptionValue: (date: string) =>
-      `By value, the total on ${date} split the same way; a use whose verifiers are all not counted reads “not counted”.`,
-    showBy: 'Show',
-    byVerifiers: 'Verifiers',
-    byValue: 'Value',
-    /** The two parts of a bar in the verifiers view. */
-    usageUncounted: 'Not counted in the total',
-    /** In the ring's key, after a use's number of verifiers. */
-    usageNotCounted: (n: number) => `${n} not counted`,
-    /** Column of the figures table: the use's part of the total. */
-    usageShare: 'Share of the total',
-
-    figTreemap: 'Where the value sits',
-    /** Fig. 3's title on the overview: the directly affected part of the total. */
-    figTreemapTitle: (usd: string, pct: string) =>
-      `${usd} (${pct}) is directly affected: nothing but BN254 stands in the way`,
-    figTreemapCaption: (n: number, date: string) =>
-      `Each verifier drawn with an area in proportion to its value: the ${verifiers(n)} with value data on ${date}.`,
-    groupBy: 'Group by',
-    byImpact: 'Impact',
-    byUsage: 'Used for',
-    figTreemapEmpty: 'No values to draw yet.',
-    shareOf: (pct: string) => `${pct} of the total`,
-    topAll: (n: number) => `All ${verifiers(n)}, by project`,
-
-    figSeries: 'The total over time',
-    /** Fig. 4's title on the overview: the first and the latest total of the series. */
-    figSeriesTitle: (first: string, firstDate: string, last: string) => `${first} on ${firstDate}, ${last} now`,
-    figSeriesCaption: (from: string, to: string) => `The total each day from ${from} to ${to}.`,
-    figSeriesSingle: (date: string, usd: string) =>
-      `Only one day of data so far (${date}): ${usd}. The chart fills in with each update.`,
-    /** Change of the total since a research entry, above the chart. */
-    change: {
-      amount: (usd: string, pct: string | null) => `${usd}${pct ? `, ${pct}` : ''} (USD, incl. price moves)`,
-      since: (title: string, date: string) => `since the entry “${title}” (${date})`,
-      /** History starts after the entry: measured from the first day with data. */
-      sinceLater: (from: string, title: string, date: string) =>
-        `since ${from}, the first day with data (the entry “${title}” is from ${date})`,
-    },
   },
 
   chart: {
@@ -262,29 +412,23 @@ export const en = {
     metaDescription:
       'Every tracked verifier on BN254 and its answers to four questions: what a break would lose, where it is verified, what else stands in the way, and what it is shared with.',
     title: 'Projects',
-    /** Heading of the counted verifiers' table, below the summaries. */
-    verifiersTitle: 'Counted verifiers',
-    intro: 'Each row is one verifier that relies on BN254; open its project for the reasoning and evidence behind the row.',
     controlsLabel: 'Filter and sort verifiers',
-    filterImpact: 'Impact',
+    filterImpact: 'Exposure',
     filterUsage: 'Used for',
     filterCategory: 'Category',
     filterStage: 'Migration stage',
     all: 'All',
     sort: 'Sort by',
-    sortDefault: 'Impact, then value',
+    sortDefault: 'Exposure, then value',
     sortUsd: 'Value',
     sortName: 'Project name',
     sortStageAsc: 'Least migrated first',
     sortStageDesc: 'Most migrated first',
     reset: 'Reset',
     /** Client-side template; {shown} and {total} are replaced. */
-    showing: 'Showing {shown} of {total} counted verifiers',
+    showing: 'Showing {shown} of {total} verifiers holding value',
     noMatch: 'No verifiers match these filters.',
     empty: 'No verifiers are recorded in the registry yet.',
-    caption: 'Counted verifiers on BN254, sorted by impact and then by value.',
-    /** Accessible name of the other table built from the same rows. */
-    uncountedCaption: 'Verifiers on BN254 that are listed but not counted in the total.',
     /** Column headings; the verifier table heads its other columns with `questions`. */
     col: {
       project: 'Project',
@@ -308,16 +452,16 @@ export const en = {
   },
 
   matrix: {
-    title: 'Use × impact',
-    lead: 'The total split two ways: rows by what BN254 is used for, columns by how a break would affect the funds.',
+    title: 'Use × risk',
+    lead: 'The total split two ways: rows by what BN254 is used for, columns by risk level.',
     caption: (date: string) =>
-      `Value and number of verifiers in each combination on ${date}. Verifiers that are not counted are listed by number only.`,
+      `Value and number of verifiers in each combination on ${date}. Non-TVL dependencies hold nothing in the total, so they are listed by number only.`,
     captionNoDate: 'Number of verifiers in each combination. Values appear after the first update.',
     corner: 'Used for',
     total: 'Total',
     deps: verifiers,
-    uncounted: (n: number) => `${verifiers(n)} not counted`,
-    notCounted: 'not counted',
+    uncounted: (n: number) => `${verifiers(n)} non-TVL`,
+    notCounted: 'Non-TVL dependency',
   },
 
   migration: {
@@ -326,7 +470,7 @@ export const en = {
     summaryTitle: (done: number, pct: string) =>
       done === 0 ? 'No verifier has finished migrating' : `${pct} of the value has migrated`,
     unknownStage: 'Stage not known',
-    intro: 'Where each counted verifier stands.',
+    intro: 'Where each verifier holding value stands.',
     rule: 'A migration completes only when the BN254 path is switched off; until then its value stays in the total.',
     /** Overview lead: the share of value whose migration has completed. */
     migratedShare: (pct: string) => `${pct} migrated by value`,
@@ -344,15 +488,94 @@ export const en = {
       `${plural(n, 'immutable verifier', 'immutable verifiers')}${pct ? ` (${pct} of value)` : ''} cannot be upgraded; that exposure only falls as users withdraw.`,
     /** Counted verifiers whose stage is `unknown`: on no step of the ladder. */
     unknownNote: (n: number, pct: string | null) =>
-      `${plural(n, 'counted verifier has', 'counted verifiers have')} no known stage${pct ? ` (${pct} of value)` : ''}: the sources checked do not establish it. They are on no step above and stay in the total.`,
+      `${plural(n, 'verifier holding value has', 'verifiers holding value have')} no known stage${pct ? ` (${pct} of value)` : ''}: the sources checked do not establish it. They are on no step above and stay in the total.`,
     stagesLink: 'Stage definitions',
   },
 
   uncounted: {
-    title: 'Not counted in the total',
+    title: 'Non-TVL dependencies',
     intro:
       'A break of BN254 either does not affect these verifiers or would lose something other than money, such as the uniqueness of people in an identity system.',
     empty: 'Nothing recorded here yet.',
+  },
+
+  /**
+   * The projects page (/projects/): the list of apps (one row per project),
+   * the verifier tables, and the analysis (trend, use × risk, migration).
+   */
+  projects: {
+    /** Lead under the H1, split around the ⓘ that explains "verifier". */
+    leadCount: (apps: number, n: number) => `${plural(apps, 'app runs', 'apps run')} ${plural(n, 'BN254 verifier', 'BN254 verifiers')}`,
+    leadRest: 'Filter them by exposure, upgradeability and migration stage; open one for the reasoning and evidence behind it.',
+    nav: {
+      label: 'On this page',
+      apps: 'Apps',
+      verifiers: 'Verifiers',
+      analysis: 'Analysis',
+    },
+    appsTitle: 'All apps',
+    controlsLabel: 'Filter and sort apps',
+    filterLevel: 'Exposure',
+    all: 'All',
+    /** The toggle that keeps only apps with an immutable verifier. */
+    immutableToggle: 'Can’t be upgraded',
+    filterStage: 'Migration stage',
+    filterCategory: 'Category',
+    sort: 'Sort by',
+    sortRisk: 'Risk, then value',
+    sortValue: 'Value',
+    sortName: 'Name',
+    sortStage: 'Least migrated first',
+    reset: 'Reset',
+    /** Client-side template; {shown} and {total} are replaced. */
+    showing: 'Showing {shown} of {total} apps',
+    noMatch: 'No apps match these filters.',
+    caption: 'Every tracked app that relies on BN254, by risk and then by value.',
+    col: {
+      app: 'App',
+      risk: 'Risk',
+      value: 'Value',
+      stage: 'Migration stage',
+      updated: 'Status updated',
+    },
+    /** Under an app's name when it runs more than one verifier. */
+    verifierCount: (n: number) => plural(n, 'verifier', 'verifiers'),
+    /** Screen-reader prefix of the value cell of a non-TVL app: what it uses BN254 for. */
+    usesFor: 'Uses BN254 for',
+    /** ⓘ in the value cell. */
+    untrackedTip: 'No USD figure is tracked for this app, so it adds nothing to the total.',
+    missingTip: 'Tracked, but no figure has been collected yet, so it adds nothing to the total.',
+    migratedTip: 'Every verifier holding value has completed its migration, so nothing is left in the total.',
+    /** Footnote under the list: how a project row is rolled up from its verifiers. */
+    rollup:
+      'An app’s risk is the worst among its verifiers holding value; its value is their sum; its stage is that of its least advanced verifier, so an app has migrated only when every verifier has.',
+    /** Footnote: where unknown stages go when sorting. */
+    stageUnknownNote: '“Not known” stages sort last under “Least migrated first”.',
+
+    countedTitle: 'Verifiers holding value',
+    countedIntro:
+      'Each row is one verifier whose loss would be money; open its project for the reasoning and evidence behind the row.',
+    countedCaption: 'Verifiers holding value on BN254, sorted by exposure and then by value.',
+    nonTvlCaption: 'Verifiers on BN254 that hold no value in the total: non-TVL dependencies.',
+
+    trend: {
+      title: 'The total over time',
+      /** Titled with its conclusion once there are two days to compare. */
+      titleChange: (first: string, firstDate: string, last: string) => `${first} on ${firstDate}, ${last} now`,
+      caption: (from: string, to: string) => `The total each day from ${from} to ${to}, split by exposure.`,
+      single: (date: string, usd: string) =>
+        `Only one day of data so far (${date}): ${usd}. The chart fills in with each update.`,
+      /** The caveat every USD series carries. */
+      priceCaveat:
+        'Values are in USD, so they move with token prices as well as with deposits and withdrawals: a rising line is not necessarily more exposure.',
+    },
+
+    /** The light call-to-action in the migration area and on project pages. */
+    submit: {
+      question: 'Are you from this team?',
+      questionAny: 'Are you from a tracked team?',
+      action: 'Submit a migration update',
+    },
   },
 
   /**
@@ -374,12 +597,15 @@ export const en = {
       `${name}: what a break of BN254 would lose, where each verifier is checked, what else stands in the way, and what it shares with other projects.`,
     website: 'Website',
     value: 'Value resting on BN254',
+    /** Header of a non-TVL project, in place of the value: what it uses BN254 for. */
+    usesFor: 'Relies on BN254 for',
     verifiers,
 
     // What would be lost?
     lossKind: 'Kind',
     lossOwner: 'Whose',
-    notCounted: (lossKind: string) => `Not counted in the total: what a break would lose is not money (${lossKind}).`,
+    notCounted: (lossKind: string) =>
+      `Non-TVL dependency: what a break would lose is not money (${lossKind}), so it is not in the total.`,
     exposure: 'What is counted',
     noExposureNote: 'No note recorded.',
     source: 'Source',
@@ -432,13 +658,19 @@ export const en = {
     historyGaps: 'Days without data are skipped.',
   },
 
-  /** The tree of what is built on what: the #setups section of the shared components page (RelianceTree.astro). */
+  /** Trusted setups and the tree of what is built on what: the #setups section of the shared stack page (RelianceTree.astro). */
   setups: {
-    title: 'What is built on what',
+    title: 'Trusted setups',
     intro:
-      'Verifiers on the same trusted setup share one secret trapdoor: recovering it once lets an attacker forge proofs for all of them.',
+      'A trusted setup produces the public parameters a proof system needs. Verifiers on the same setup share the one secret value behind those parameters: whoever can compute it, by solving a discrete logarithm on BN254, can forge proofs for all of them at once.',
+    sharedTitle: 'Shared by several projects',
+    ownTitle: 'Used by one project',
+    /** The tree beneath the setup groups. */
+    treeTitle: 'What is built on what',
+    treeIntro:
+      'Every verifier, under the trusted setup and the shared components it is built on. A verifier or component that relies on more than one thing is drawn in full once and referred to elsewhere.',
     caption: (usd: string, n: number) =>
-      `All ${verifiers(n)}, including those not counted, under the trusted setups and shared components they are built on; the root shows ${usd}, the same as the total.`,
+      `All ${verifiers(n)}, including non-TVL dependencies, under the trusted setups and shared components they are built on. The root shows ${usd}, the same as the total: each verifier is counted once.`,
     noSetup: 'No trusted setup recorded',
     noSetupNote: 'BLS signatures, or proof systems without a recorded setup',
     setupKind: 'Trusted setup',
@@ -450,36 +682,93 @@ export const en = {
     empty: 'No verifiers are recorded in the registry yet.',
   },
 
-  /** The shared components page (registry/components, and the tree in `setups`). */
+  /** The shared stack page (/components/): shared components, trusted setups, proof systems, where verification runs. */
   components: {
-    pageTitle: 'Shared components · bn254.live',
+    pageTitle: 'Shared stack · bn254.live',
     metaDescription:
-      'Trusted setups, proof systems and signing keys that several BN254 projects build on, the verifiers built on each, and their combined value.',
-    title: 'Shared components',
+      'The BN254 building blocks many projects share: the alt_bn128 precompiles, proof systems such as Groth16 and PLONK, zkVMs and prover stacks, signing keys and trusted setups, with the projects built on each.',
+    title: 'Shared stack',
     intro:
-      'Trusted setups, proof systems and sets of operators’ signing keys that several projects build on, with the value of the verifiers built on each: every verifier counted once, and already in the total.',
+      'Projects on BN254 rarely build their cryptography alone. Most share a few building blocks: the alt_bn128 precompiles that Ethereum added in 2017 (EIP-196 and EIP-197), a handful of proof systems such as Groth16 and PLONK, zkVMs and prover stacks, operators’ signing keys, and trusted setups reused across teams.',
+    intro2:
+      'A weakness in one block reaches every project built on it, and a replacement often has to land in the block before the projects on it can move. That is one reason migrating away from BN254 is slow. Each group below lists the projects that share a block, with their risk level and the value resting on them.',
+    /** The jump links under the introduction. */
+    jump: 'Groups on this page',
+    nav: {
+      components: 'Shared components',
+      setups: 'Trusted setups',
+      proofSystems: 'Proof systems',
+      where: 'Where it runs',
+    },
+    sections: {
+      components: {
+        title: 'Shared components',
+        lead: 'zkVMs, prover stacks and sets of operators’ signing keys that several projects build on. A component holds no value of its own: its figure is the value of the projects relying on it, each verifier counted once and already in the total.',
+      },
+      proofSystems: {
+        title: 'Proof systems and signature schemes',
+        lead: 'The scheme each verifier checks on BN254. A project whose verifiers use more than one scheme is listed under each, with the level and value of those verifiers only.',
+      },
+      where: {
+        title: 'Where verification runs',
+        lead: 'Where each verifier checks BN254: a smart contract, a chain’s own validation, or software off chain. Moving a contract means deploying a new verifier; moving a chain’s own check means upgrading the chain.',
+      },
+    },
     /** Group headings, plural. */
     kinds: {
       'proof-system': 'Proof systems',
       'signing-keys': 'Signing keys',
     } satisfies Record<ComponentKind, string>,
+    /** Where verification runs (Verifier.location), as a group on the shared stack page. */
+    locations: {
+      'evm-contract': {
+        name: 'EVM smart contracts',
+        note: 'Contracts on Ethereum and other EVM chains, which check BN254 through the alt_bn128 precompiles (EIP-196 for addition and multiplication, EIP-197 for the pairing check).',
+      },
+      'solana-program': { name: 'Solana programs', note: 'Programs on Solana that check BN254 proofs.' },
+      'chain-native': {
+        name: 'Inside a chain’s own validation',
+        note: 'The chain’s validators check BN254 as part of its own rules, with no contract to replace: moving away needs an upgrade of the chain.',
+      },
+      'bitcoin-script': { name: 'Bitcoin script', note: 'Checked in Bitcoin script.' },
+      'offchain-software': {
+        name: 'Off-chain software',
+        note: 'Checked by software outside any chain, such as a client or a verification tool.',
+      },
+    } satisfies Record<Location, { name: string; note: string }>,
+    /** Before the chains a group's contracts are on. */
+    chains: 'Contracts on',
     cols: { component: 'Component', projects: 'Projects using it', value: 'Combined value' },
     projects: (n: number) => plural(n, 'project', 'projects'),
+    verifiers,
+    /** Label of a group's value. */
+    value: 'Value resting on them',
+    /** Why a group or a project in it has no figure. */
+    noFigure: {
+      uncounted: 'Nothing in the total',
+      untracked: 'Not tracked',
+      missing: 'No data',
+    },
+    /** The fold under a group's first projects. */
+    more: (n: number) => `Show ${plural(n, 'more project', 'more projects')}`,
+    details: 'Details',
     unused: 'No project in the registry uses it yet.',
     empty: 'None recorded yet.',
   },
 
   /** A shared component's page (registry/components). */
   component: {
-    breadcrumb: 'Shared components',
+    breadcrumb: 'Shared stack',
     metaDescription: (name: string) =>
-      `${name}: a shared component on BN254, the projects that rely on it and their combined value.`,
+      `${name}: a building block several BN254 projects share, the projects built on it and the value resting on them.`,
     website: 'Website',
-    value: 'Combined value of its users',
+    value: 'Value resting on its users',
     valueNote:
       'A shared component holds no value of its own: this is the value of the counted verifiers built on it, each counted once and already in the total.',
     what: 'How it uses BN254',
-    users: 'Who uses it',
+    users: 'Projects built on it',
+    usersLead: (projects: number, n: number) =>
+      `${plural(projects, 'project relies', 'projects rely')} on it through ${verifiers(n)}, directly or through something built on it. Each is shown with the level and value of those verifiers only.`,
     usersNone: 'No project in the registry uses it yet, so there is no value to show.',
     through: (names: string) => `through ${names}`,
     builtOn: 'Built on',
@@ -488,6 +777,7 @@ export const en = {
     proofSystem: 'Proof scheme',
     upgradeability: 'Upgradeability',
     migration: 'Migration',
+    migrationNote: 'A migration here carries every project built on it.',
     target: 'Migration target',
     updated: 'Status updated',
     contracts: 'Contracts',
@@ -527,7 +817,7 @@ export const en = {
       untracked: 'Not tracked',
       migrated: 'Migration completed',
       migratedValue: 'No longer rests on BN254; not counted',
-      uncounted: 'Not counted in the total',
+      uncounted: 'Non-TVL dependency',
       reliedOn: (n: number, usd: string | null) =>
         `${plural(n, 'counted verifier', 'counted verifiers')}${usd ? ` (${usd})` : ''} ${n === 1 ? 'relies' : 'rely'} on it`,
     },
@@ -550,10 +840,10 @@ export const en = {
   research: {
     pageTitle: 'Research timeline · bn254.live',
     metaDescription:
-      'Dated research results, advisories and computation records about the security of BN254, and the security level each one claims.',
+      'Every paper, standards draft, computation record and statement on the security of BN254 tracked by this site, newest first, with the estimate each one claims, its method and its review status.',
     title: 'Research',
     intro:
-      'Dated research results, advisories, computation records and statements about BN254.',
+      'Every paper, standards draft, computation record and public statement on BN254’s security that this site tracks, newest first. Each entry gives the estimate it claims, the method behind it where the source names one, and how much review it has had, so every figure shown elsewhere on the site can be traced to its source.',
     figEstimate: 'Claimed security of BN254 over time',
     estimateCaption: (n: number, first: string, last: string) =>
       `${plural(n, 'published claim', 'published claims')} of BN254’s classical security level in bits, from ${first} to ${last}. Each point is numbered after the entry that makes the claim and styled by how much review it has had.`,
@@ -568,9 +858,52 @@ export const en = {
     legend: 'Key',
     rangeRecent: (days: number) => `${days}D`,
     timeline: 'Timeline',
+    timelineLead:
+      'Newest first. Peer-reviewed entries have a solid rule; preprints, figures stated without a public derivation and disputed claims have a broken one, and their estimates carry *.',
     current: 'Current banner',
     sources: 'Sources',
     empty: 'No research entries yet.',
+    /** The review filter above the timeline (CSS only; without support every entry shows). */
+    filter: {
+      label: 'Show',
+      all: 'All',
+      reviewed: 'Peer reviewed',
+      unreviewed: 'Not peer reviewed',
+      none: 'No entries match this filter.',
+    },
+    /** The facts of one timeline entry. */
+    fields: {
+      estimate: 'Estimate',
+      attack: 'Method',
+      review: 'Review',
+      kind: 'Kind',
+    },
+    /** The entry's number, as on the chart. */
+    entryNumber: (n: number) => `Entry ${n}, numbered as on the chart`,
+    /**
+     * The estimate summary at the top of the page (Estimates.astro): the
+     * latest reviewed figure and the lowest claim since, side by side.
+     */
+    estimates: {
+      label: 'Published security estimates',
+      reviewed: 'Latest reviewed estimate',
+      claimed: (hasReviewed: boolean) => (hasReviewed ? 'Lowest claim since' : 'Lowest claim'),
+      value: (bits: number) => `~${bits} bits`,
+      /** An estimate the source states as strictly below the figure (Finding.securityBitsUpperBound). */
+      below: (bits: number) => `<${bits} bits`,
+      note: 'Claims by the people named, not measurements by this site. * marks a figure that is not peer reviewed: it has no public, checked derivation.',
+      inPractice: 'In practice, per the source:',
+      bits: {
+        title: 'What the bits mean',
+        scale: `${bitsGloss} Each bit fewer halves the work.`,
+        /** `factor` is 2^(reviewed − claimed), already formatted. */
+        gap: (reviewed: number, claimed: number, factor: string) =>
+          `${claimed} bits is about ${factor} times less work than ${reviewed} bits.`,
+        caveat:
+          'A bit count is not a price or a date. It leaves out memory, hardware and running time, and sources count operations differently, so two figures are not always comparable.',
+        moreLink: 'How to read these figures',
+      },
+    },
   },
 
   /** Short labels for the client-side relative time; Intl handles the rest. */
@@ -601,12 +934,12 @@ export const en = {
    */
   impacts: {
     direct: {
-      name: 'Directly affected',
+      name: 'Direct exposure',
       short: 'A forged proof or signature is enough: nothing independent of BN254 stands in the way.',
       long: 'A proof or signature verified on BN254 is enough to move funds or state. If BN254 is broken, nothing independent of the curve stands in the way.',
     },
     guarded: {
-      name: 'Affected, with a safeguard',
+      name: 'With safeguard',
       short: 'A forgery is not enough on its own: at least one safeguard that does not depend on BN254 acts before the loss.',
       long: 'Funds or state are released by a proof or signature verified on BN254, but at least one safeguard (a permissioned prover, a second signature, an exit delay) would also have to be defeated or bypassed. This is not the same as safe: the proof still carries the weight.',
     },
@@ -882,43 +1215,26 @@ export const en = {
   methodology: {
     title: 'Methodology',
     metaDescription:
-      'What the total on bn254.live counts and what it does not, how each verifier’s impact and migration stage are decided, where the data comes from and how to correct it.',
-    lead: 'How the numbers on this site are produced, what they mean, and how to correct them.',
+      'What the figures on bn254.live measure and what they do not, how risk levels and migration stages are decided, where the data comes from, how security estimates are reported, and how to correct an entry.',
+    lead: 'How the figures on this site are produced, what they mean and what they do not, and how to correct them. The definitions here are the ones every page uses.',
     toc: 'On this page',
-    /** The three parts the sections are grouped under. */
-    parts: {
-      number: 'What the number means',
-      impact: 'How impact is decided',
-      data: 'Data and corrections',
+    /** The impact-level stacks (stack/Explainer.astro). */
+    explainer: {
+      exampleOf: (name: string) => `Example: ${name}`,
+      none: 'No verifiers recorded yet.',
     },
     sections: {
-      structure: {
-        title: 'Projects, components and four questions',
-        intro:
-          'The site records two kinds of things. A <strong>project</strong> is something people know by name, such as a rollup, a privacy pool or an identity system. A <strong>shared component</strong> is something several projects build on.',
-        verifiers:
-          'Each project lists its <strong>verifiers</strong>, the places that check a BN254 proof or signature, usually one or two. The verifier is the unit of record, and every verifier answers the same four questions:',
-        /** What each of the four questions covers (headings from `questions`). */
-        questions: {
-          lost: 'What a break would put at risk, whose it is, and how much it is worth where a figure is tracked.',
-          where:
-            'The verifier itself: where it runs, what it checks with which proof scheme, who can submit to it, whether it can be upgraded, and its migration progress and status.',
-          way: 'Anything besides the proof or signature that an attacker would also have to get past. <strong>The answer decides the verifier’s impact</strong>, described below.',
-          shared:
-            'The shared components and trusted setup it is built on. A break there reaches every verifier built on the same thing.',
-        } satisfies Record<Question, string>,
-        /** Where the former “Shared components” section was folded in (#components). */
-        components:
-          'Shared components come in two kinds so far: <strong>proof systems</strong>, such as a zkVM whose proofs are wrapped in a BN254 proof for checking on chain, and <strong>signing keys</strong>, a set of operators’ keys checked as one aggregate signature. A component has no impact of its own and holds no value: what is at risk is counted under the verifiers that accept its proofs or signatures, so a component and its verifiers are never added twice. Its migration, though, carries every project built on it.',
-        /** Where the former shared setups section was folded in (#setups). */
-        setups:
-          'Trusted setups, which many verifiers share, are recorded once too. In the tree on the <a href="/components/#setups">shared components page</a>, a verifier built on more than one component or verifier is counted once, so the root equals the total.',
+      /* 1 ------------------------------------------------------------ */
+      dependence: {
+        title: 'Dependence, not expected loss',
+        introHtml:
+          'The headline figure, the <strong>value resting on BN254</strong>, measures <strong>dependence</strong>: the US dollar value whose protection rests, at least partly, on proofs or signatures checked on the curve. It is not an estimate of what will be lost, by whom, or when.',
       },
       measure: {
         title: 'What is measured',
-        paras: [
+        parasHtml: [
           'For each verifier we record what a break would lose, as a sentence and as one of the kinds below, and, where a public source reports it, the US dollar value whose protection rests on it: usually the value locked in the contracts it guards.',
-          '<strong>The total</strong> adds up the US dollar figures of every verifier that a break would affect (“Directly affected” or “Affected, with a safeguard”), whose loss is money, and whose migration has not completed. Other kinds of loss are listed but never summed, even where a figure exists.',
+          '<strong>The total</strong> adds up the US dollar figures of every verifier with Direct exposure or With safeguard whose migration has not completed. Other kinds of loss are listed but never summed, even where a figure exists.',
           '<strong>Rollups</strong> are measured by ETHBEAT’s (formerly L2BEAT) <strong>canonically bridged value</strong>: the assets locked in the rollup’s escrow contracts on Ethereum, which a proof accepted there can release, or the chain’s share where chains share one escrow, as ZKsync Era does. It includes the rollup’s own token where that is escrowed on Ethereum, a large share for some, such as Taiko and Linea, and leaves out assets minted natively on the rollup or brought in through other bridges.',
           'Each verifier’s “What is counted” note gives the details, including how much of a rollup’s figure is its own token.',
         ],
@@ -937,20 +1253,38 @@ export const en = {
         doesNot: 'What it does not mean',
         doesNotList: [
           'It is not an estimate of losses, and it does not mean funds are being, or will be, stolen.',
-          'It is not all reachable by one attacker at once: “Affected, with a safeguard” also needs a safeguard to be defeated or bypassed.',
+          'It is not all reachable by one attacker at once: With safeguard also needs a safeguard to be defeated or bypassed.',
           'It is not de-duplicated across projects. Where two verifiers cover the same assets, for example a rollup and a bridge into it, the same value can be counted twice.',
           'It does not rate projects. A project with no recorded response may simply not have published one yet.',
+          'It is not investment advice.',
         ],
       },
-      impact: {
-        title: 'Impact: what else stands in the way',
-        paras: [
-          'A verifier’s impact answers the third question: if BN254 is broken and an attacker can forge the proofs or signatures it accepts, does anything else stand between the forgery and the loss? Proofs and signatures are judged by the same rule.',
-          'There are three levels, each with its own colour and shape (triangle, square, ring). Below, each is drawn with a real verifier as a stack of bricks on BN254, with its safeguards beside it.',
-        ],
+
+      /* 2 ------------------------------------------------------------ */
+      levels: {
+        title: 'Risk levels',
+        introHtml:
+          'Every project and every verifier carries one of three risk levels, and some also carry the <strong>Immutable</strong> mark. A level answers two questions: if BN254 is broken and an attacker can forge what a verifier accepts, does anything independent of the curve still stand between the forgery and the loss? And is what would be lost money?',
+        cols: { label: 'Label', when: 'When it applies', total: 'In the total' },
+        when: {
+          direct:
+            'A forged proof or signature is enough: nothing independent of BN254 acts before the loss. What would be lost is money: funds in custody, control of user accounts, or downstream funds.',
+          guarded:
+            'What would be lost is money, but at least one safeguard passes both tests below: it does not depend on BN254, and it takes effect before anything is lost. This is not the same as safe: the proof still carries the weight.',
+          'non-tvl':
+            'What a break would lose is not money (uniqueness of people, randomness, attestations, votes, data availability, price feeds), or the curve is used only for hashing or an embedded curve, so there is nothing to forge. Listed, never summed, whatever its safeguards.',
+          immutable:
+            'Shown beside a level, never instead of one: the contract cannot be upgraded, so its exposure falls only as users withdraw. On a project, it means at least one verifier in the total is immutable.',
+        },
+        inTotal: { direct: 'Yes', guarded: 'Yes', 'non-tvl': 'No', immutable: 'As its level' },
+        projectRuleHtml:
+          'A <strong>project</strong> takes the worst level among its verifiers that count toward the total: Direct exposure over With safeguard. A project with none of those is a Non-TVL dependency.',
+        examplesTitle: 'Each impact, drawn from a real verifier',
+        examplesIntro:
+          'A verifier’s impact is the first test alone: Direct exposure, With safeguard, or Not affected when only the curve’s scalar field is used. Below, the largest verifier of each impact is drawn as a stack of bricks on BN254, with its safeguards beside it.',
         criteriaTitle: 'What counts as a safeguard',
-        criteria: 'A safeguard moves a verifier from Directly affected to Affected, with a safeguard only if both of these hold:',
-        criteriaList: [
+        criteria: 'A safeguard moves a verifier from Direct exposure to With safeguard only if both of these hold:',
+        criteriaListHtml: [
           '<strong>It does not depend on BN254.</strong> Anything that rests on the same curve falls with it.',
           '<strong>It takes effect before anything is lost.</strong> A measure that only helps once funds have left, such as noticing an attack afterwards, does not stand in the way.',
         ],
@@ -962,71 +1296,180 @@ export const en = {
         notIntro: 'These come up often and do not count:',
         notCols: { mechanism: 'Mechanism', why: 'Why it does not count' },
       },
+
+      /* 3 ------------------------------------------------------------ */
+      apps: {
+        title: 'Projects and verifiers',
+        countsHtml: (projects: number, n: number) =>
+          `The site tracks <strong>${plural(projects, 'project', 'projects')}</strong> and <strong>${verifiers(n)}</strong>. A <strong>project</strong> (an app, in plain words) is something people know by name: a rollup, a privacy pool, an identity system. A <strong>verifier</strong> is one place that checks a BN254 proof or signature: a contract, a program, or a chain’s own validation.`,
+        whyHtml:
+          'One project can have several verifiers: a pool with a v1 and a v2 contract, a rollup that accepts proofs from two systems, an exit portal that relies on its rollup’s own verifier. The verifier is the unit of record: impact, loss, safeguards, migration and value are recorded per verifier and rolled up to the project. Headings, search and cards count projects; technical detail and migration counting use verifiers.',
+        questionsTitle: 'Four questions per verifier',
+        questionsIntro: 'Every verifier answers the same four questions:',
+        /** What each of the four questions covers (headings from `questions`). */
+        questionsHtml: {
+          lost: 'What a break would put at risk, whose it is, and how much it is worth where a figure is tracked.',
+          where:
+            'The verifier itself: where it runs, what it checks with which proof scheme, who can submit to it, whether it can be upgraded, and its migration progress and status.',
+          way: 'Anything besides the proof or signature that an attacker would also have to get past. <strong>The answer decides the verifier’s impact</strong> (see Risk levels).',
+          shared:
+            'The shared components and trusted setup it is built on. A break there reaches every verifier built on the same thing.',
+        } satisfies Record<Question, string>,
+        componentsHtml:
+          '<strong>Shared components</strong> are what several projects build on: <strong>proof systems</strong>, such as a zkVM whose proofs are wrapped in a BN254 proof for checking on chain, and <strong>signing keys</strong>, a set of operators’ keys checked as one aggregate signature. A component has no level of its own and holds no value: what is at risk is counted under the verifiers that accept its proofs or signatures, so a component and its verifiers are never added twice. Its migration, though, carries every project built on it.',
+        setupsHtml:
+          'Trusted setups, which many verifiers share, are recorded once too. The <a href="/components/">shared stack page</a> groups projects by component, trusted setup, proof system and where verification runs; in its tree, a verifier built on more than one thing is counted once, so the root equals the total.',
+        rulesTitle: 'Counting rules',
+        rulesHtml: [
+          'One row per verifier. US dollar figures come only from the collected data: a verifier without a reading has no figure (“—”), never $0.',
+          'A verifier is <strong>counted</strong> when it is affected (Direct exposure or With safeguard) and what it would lose is money. Other verifiers are listed but never summed, even if a figure shows up for them.',
+          'The <strong>total</strong> covers counted verifiers whose migration has not completed: a completed migration has switched the BN254 path off. Last known values are included and flagged.',
+          'Migration shares are taken over all counted verifiers, completed ones included, so progress shows as a growing share.',
+          'A shared component’s figure is the sum of the verifiers in the total that rely on it, each counted once; it adds nothing of its own.',
+          'A project’s figure is the sum of its verifiers in the total that have a reading, so project figures add up to the total. Its level is the worst among its counted verifiers; it carries Immutable when any counted verifier is immutable; its stage is the least advanced known stage among its counted verifiers (all of them when none is counted): a project has migrated only when every verifier has.',
+        ],
+      },
       usage: {
         title: 'What BN254 is used for',
-        intro:
-          'Every verifier also records the job the curve does: a second view of the same value, not independent of impact. The rare entry that is not a verifier is listed as <strong>indirect use</strong>, always “Not affected”. The overview splits the total either way; the <a href="/projects/">projects page</a> crosses the two.',
+        introHtml:
+          'Every verifier also records the job the curve does: a second view of the same value, not independent of the risk level. The rare entry that is not a verifier is listed as <strong>indirect use</strong>, always Not affected. The overview splits the total either way; the <a href="/projects/">projects page</a> crosses the two.',
         none: 'none recorded yet',
         overview:
-          'On the overview, the chart of what BN254 is used for counts verifiers by default: every verifier recorded, counted in the total or not, so its bars add up to all of them. Its value view follows the rules of the total, so a use whose verifiers are all not counted reads “not counted”, never $0.',
+          'On the overview, “Where the value sits” can group the total by use instead of by risk level; each tile keeps its risk colour either way. Verifiers outside the total are not drawn there as $0: they are listed below it as non-TVL dependencies, grouped by category.',
       },
-      stages: {
-        title: 'Migration stages',
-        intro:
-          'Seven ordered stages, recorded per verifier with the date of the last change. Only <strong>Completed</strong> removes a verifier from the total.',
-        immutable:
-          '<strong>Immutable</strong> verifiers cannot be upgraded. Their stage records the team’s response, and the exposure falls only as users withdraw.',
-        unknown:
-          '<strong>Not known</strong>: the sources checked do not establish the stage, for example when a shared component has announced a plan but it is not known whether this verifier follows. It is not a step on the ladder nor the same as <strong>No response</strong>, and the verifier stays in the total.',
-      },
-      charts: {
-        title: 'Charts and history',
-        paras: [
-          'Time-series charts use one update per day: the last one that day (UTC). Days with no data at all are left out rather than drawn as zero; a single verifier’s chart skips days without data.',
-          'The registry has no history of its own, so <strong>past days are drawn with today’s registry</strong>: today’s list of verifiers, with each one’s impact and migration status. A verifier added recently counts on every past day its value was recorded, and a change in a verifier’s impact redraws the past.',
-          'Early days were backfilled from the sources’ own daily histories; curated figures and verifiers that are not tracked have none.',
-          'Values are in US dollars on each day, so a change over time mixes token price moves with money flowing in or out (ETH fell substantially over the period shown), and the charts cannot separate the two. A change shown with a chart therefore carries only the short label “(USD, incl. price moves)”, and runs from the date it names.',
-          'Numbered markers flag <strong>events</strong>, research entries from the timeline; entries on the same day share one marker. Lettered grey markers are <strong>data notes</strong>: changes in the data that are not events, such as a source changing its methodology. Both are listed in “Events on the chart” under each chart, which gives their counts; data notes are also stated in the chart’s caption.',
-          'Every chart has a caption and a table of its figures, and works without JavaScript. In “Where the value sits”, tiles keep their impact colour when grouped by what BN254 is used for; without JavaScript, that grouping is in the table, as is the value view of “What BN254 is used for”. That ring gives each use a colour of its own, none of them the red or amber of the impact levels; red and amber always mean impact.',
-        ],
-      },
-      research: {
-        title: 'Research entries',
-        paras: [
-          'Research results, advisories, computation records and statements are kept as dated entries in <code>registry/findings.yaml</code>. The banner on the overview is the most recent entry flagged for it; the events on the charts and the research timeline come from the same list.',
-          `Where an entry states a security level in bits, the research page plots it. <strong>${bitsGloss}</strong> These are <strong>claims by the people named in each entry</strong>, not measurements by this site, and different claims may assume different attack models.`,
-          'Each entry records how much review its claim has had:',
-        ],
-        after:
-          'The site never shows an unreviewed number on its own as “the” estimate: wherever an estimate appears, the latest reviewed figure is shown next to the lowest claim made since, each with who made it, when, and its review status.',
-        /** `weeks` is the overview chart's window. */
-        overview: (weeks: number) =>
-          `On the overview, those two figures head a chart of the estimates of the last ${weeks} weeks. The solid line is the latest reviewed estimate, carried in from before those weeks when it is older. Every other estimate is a point marked with an asterisk (*), short for “not peer reviewed”; it links to its entry here, which says who made it and how it was reviewed. A dashed line joins those points in date order, starting from the reviewed estimate, to show how far the claims sit below it; the line is not an estimate.`,
-      },
+
+      /* 4 ------------------------------------------------------------ */
       sources: {
-        title: 'Data sources',
-        items: [
+        title: 'Where the numbers come from',
+        itemsHtml: [
           '<strong>DefiLlama</strong>: total value locked for projects such as privacy pools and bridges.',
-          '<strong>ETHBEAT</strong>: the canonically bridged value of rollups (see “What is measured”).',
-          '<strong>Curated registry</strong>: every fact that is not a live number, from the answers to the four questions to evidence and research entries, kept in human-reviewed YAML files. The few figures that no public API reports are entered by hand and marked “Curated figure”.',
+          '<strong>ETHBEAT</strong> (formerly L2BEAT): the canonically bridged value of rollups (see What is measured).',
+          '<strong>Curated figures</strong>: the few values that no public API reports are entered by hand in the registry with their source, and marked “Curated figure”.',
+          '<strong>Curated registry</strong>: every fact that is not a live number, from the answers to the four questions to evidence and research entries, kept in human-reviewed YAML files.',
           '<strong>Icons</strong>: project logos from DefiLlama’s icon service or the project’s own GitHub organisation, copied into this site and listed with their sources in <code>site/public/icons/SOURCES.md</code>. Projects without one get a lettered tile.',
         ],
         noRequests:
           'The site itself makes no third-party requests: no analytics, fonts or remote images. Numbers are fetched by the collectors at build time, not by your browser.',
       },
       cadence: {
-        title: 'Update cadence',
-        paras: [
-          'The collectors run every {hours} hours, and each update rebuilds the site; the overview shows when the latest one ran. Registry facts change when a correction is merged, on the next rebuild.',
-          'If a source fails during an update, its previous value is kept and marked <strong>last known value</strong> until a later update succeeds. A verifier without a figure shows “—” with <strong>not tracked</strong> (we do not track one) or <strong>no data</strong> (nothing collected yet), and is left out of the total; the overview says how many.',
+        title: 'Update cadence and last known values',
+        /** `hours` is SITE.refreshHours. */
+        parasHtml: (hours: number) => [
+          `The collectors run every ${hours} hours, and each update rebuilds the site; the header shows when the latest one ran. Registry facts change when a correction is merged, on the next rebuild.`,
+          'If a source fails during an update, its previous value is kept and marked <strong>last known value</strong> until a later update succeeds; it stays in the total. A verifier without a figure shows “—” with <strong>not tracked</strong> (no source is configured) or <strong>no data</strong> (nothing collected yet), and is left out of the total.',
         ],
       },
+      charts: {
+        title: 'Charts and history',
+        parasHtml: [
+          'Time-series charts use one update per day: the last one that day (UTC). Days with no data at all are left out rather than drawn as zero; a single verifier’s chart skips days without data.',
+          'The registry has no history of its own, so <strong>past days are drawn with today’s registry</strong>: today’s list of verifiers, with each one’s risk level and migration status. A verifier added recently counts on every past day its value was recorded, and a change in a verifier’s level redraws the past.',
+          'Early days were backfilled from the sources’ own daily histories; curated figures and verifiers that are not tracked have none.',
+          'Values are in US dollars on each day, so a change over time mixes token price moves with money flowing in or out, and the charts cannot separate the two. A change shown with a chart therefore carries the short label “(USD, incl. price moves)”, and runs from the date it names.',
+          'Numbered markers flag <strong>events</strong>, research entries from the timeline; entries on the same day share one marker. Lettered grey markers are <strong>data notes</strong>: changes in the data that are not events, such as a source changing its methodology. Both are listed under each chart.',
+          'Every chart has a caption and a table of its figures, and works without JavaScript. Red and amber always mean risk level.',
+        ],
+      },
+
+      /* 5 ------------------------------------------------------------ */
+      excluded: {
+        title: 'Why some verifiers are not in the total',
+        intro: 'A verifier is listed on its project’s page whether or not it is in the total. It is left out of the total for one of these reasons:',
+        untrackedTitle: (n: number) => `Not tracked: ${verifiers(n)}`,
+        untracked:
+          'They would count toward the total, but no source is configured for their value: no public API reports the pool they guard, or the value is spread across user accounts or downstream applications. Totals that leave them out carry an ⓘ saying how many.',
+        nonTvlTitle: (n: number) => `Non-TVL dependencies: ${verifiers(n)}`,
+        nonTvl:
+          'What a break would lose is not money: uniqueness of people, randomness, attestations and the like. They rely on BN254 just as much, but there is no dollar value to add.',
+        missingTitle: (n: number) => `No data yet: ${verifiers(n)}`,
+        missing: 'A source is configured, but no value has been collected yet.',
+        completedTitle: (n: number) => `Migration completed: ${verifiers(n)}`,
+        completed: 'The BN254 path is switched off, so the value no longer rests on the curve.',
+        none: 'None at present.',
+      },
+
+      /* 6 ------------------------------------------------------------ */
+      stages: {
+        title: 'Migration stages',
+        introHtml:
+          'Seven ordered stages, recorded per verifier with the date of the last change and a public source for it. Only <strong>Completed</strong> removes a verifier from the total.',
+        evidence: 'What moves a verifier here',
+        /** The public evidence that sets each stage. */
+        judged: {
+          'no-response': 'The team’s public channels were checked and show no statement about BN254 for this verifier.',
+          acknowledged: 'A public statement by the team that names the issue.',
+          'plan-announced': 'A published plan that names a replacement, such as another curve or proof system.',
+          testnet: 'The replacement deployed on a public testnet, with an address or a release.',
+          audited: 'A published audit report covering the replacement.',
+          'mainnet-live': 'The replacement deployed on mainnet and in use, while the old path is still accepted.',
+          completed: 'The BN254 path disabled on chain, as shown by the contract or the upgrade that removed it.',
+        } satisfies Record<Exclude<MigrationStage, 'unknown'>, string>,
+        unknownHtml:
+          '<strong>Not known</strong>: the sources checked do not establish the stage, for example when a shared component has announced a plan but it is not known whether this verifier follows. It is not a step on the ladder nor the same as <strong>No response</strong>, and the verifier stays in the total.',
+        immutableHtml:
+          '<strong>Immutable</strong> verifiers cannot be upgraded. Their stage records the team’s response, and the exposure falls only as users withdraw.',
+      },
+
+      /* 7 ------------------------------------------------------------ */
+      research: {
+        title: 'Security estimates',
+        parasHtml: [
+          `A security estimate says how much work an attack would take, in bits. <strong>${bitsGloss}</strong> Each bit fewer halves the work: 70 bits is about a thousand times less work than 80.`,
+          'Two reference points help in reading them. <strong>128 bits</strong> is the usual target for new systems. <strong>80 bits</strong> is a long-standing floor: NIST has not accepted new keys at that strength since 2013 (SP 800-131A), and work of that order is generally considered within reach of a well-resourced attacker. A bit count is not a price or a date, though: it leaves out memory, hardware and running time, and sources count operations differently.',
+          'Estimates are <strong>claims by the people named in each entry</strong>, not measurements by this site, and different claims may assume different attack models. Research results, advisories, computation records and statements are kept as dated entries in <code>registry/findings.yaml</code>; the overview banner, the chart events and the <a href="/research/">research timeline</a> all come from that list.',
+          'Each entry records how much review its claim has had:',
+        ],
+        afterHtml:
+          'The site never shows an unreviewed number on its own as “the” estimate: wherever an estimate appears, the latest reviewed figure is shown next to the lowest claim made since, each with who made it, when, and its review status. A figure that is not peer reviewed (preprint, unreviewed or disputed) carries <strong>*</strong>.',
+        /** `weeks` is the overview chart's window. */
+        overview: (weeks: number) =>
+          `On the overview, a chart shows the estimates of the last ${weeks} weeks on a fixed axis from 60 to 110 bits, so a fall is never exaggerated by zooming in. A dashed horizontal line marks the 80-bit threshold, and the zone below it is shaded pale. The solid step line is the latest reviewed estimate, carried in from before those weeks when it is older. Every other estimate is a point marked *, linked to its entry in the timeline; a dashed line joins those points in date order to show how far the claims sit below the reviewed estimate. That line is not an estimate.`,
+      },
+
+      /* 8 ------------------------------------------------------------ */
+      marks: {
+        title: 'Marks used across the site',
+        intro: 'Each mark means one thing only, on every page.',
+        star: {
+          name: 'Asterisk',
+          tip: 'Not peer reviewed',
+          def: 'After a security estimate: the figure is not peer reviewed (a preprint, a figure stated without a public derivation, or a disputed claim). Hover or focus it for the date of the claim.',
+        },
+        info: {
+          name: 'Information',
+          def: 'A note on what a figure counts: that it measures dependence, not expected loss; which verifiers a total leaves out; or that one project can have several verifiers. Hover or focus it to read the note.',
+        },
+        fine: {
+          name: 'Fine print',
+          def: 'Small grey monospace text is a footnote or a disclaimer: what a figure covers, where it comes from, what it leaves out.',
+          sample: 'Measures dependence, not expected loss.',
+        },
+        dash: {
+          name: 'Dash',
+          def: 'No figure: the value is not tracked, or no data has been collected yet. Never the same as $0.',
+        },
+        stale: {
+          name: 'Last known value',
+          def: 'The latest update could not read this figure, so the previous one is shown. It stays in the total.',
+        },
+        risk: {
+          name: 'Risk level',
+          def: 'Each level has its own shape as well as its colour (triangle, square, ring; a lock for Immutable), so colour is never the only cue.',
+        },
+      },
+
+      /* 9 ------------------------------------------------------------ */
       contribute: {
         title: 'Corrections and additions',
-        paras: [
+        parasHtml: [
           'Every project is a single YAML file under <code>registry/projects/</code>, every shared component one under <code>registry/components/</code>, and research entries are in <code>registry/findings.yaml</code>.',
-          'To correct a fact or add a project, component or entry, edit or add it and attach evidence: at least one public source (an announcement, paper, audit, contract or documentation page). Migration updates should include the date and a link showing the new stage. Changes are validated automatically against the registry schema before they are merged.',
+          'To correct a fact or add a project, component or entry, edit or add it and attach evidence: at least one public source, such as an announcement, paper, audit, contract or documentation page. Changes are validated automatically against the registry schema before they are merged.',
         ],
+        migrationTitle: 'Migration updates from teams',
+        migrationHtml:
+          'Teams can report a change of stage with the <strong>migration update</strong> form. It asks for the project, the verifier (or all of them), the new stage, a public source showing it, the date of the change, and optional notes such as the new contract addresses or the migration target. The stage is updated once the source is checked.',
+        submit: 'Submit a migration update',
+        submitPending: 'The form opens as an issue in the public repository; its link appears here once the repository is published.',
         repo: 'Repository',
         repoPending: 'Repository link to be published.',
       },

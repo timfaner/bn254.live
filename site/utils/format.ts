@@ -53,6 +53,19 @@ export function dateTimeUtc(iso: string, locale: string, utcLabel = 'UTC'): stri
   return `${text} ${utcLabel}`;
 }
 
+/** ISO timestamp -> "Dec 9, 22:49 UTC": the header's update stamp (no year, always UTC). */
+export function dayTimeUtc(iso: string, locale: string, utcLabel = 'UTC'): string {
+  const text = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(new Date(iso));
+  return `${text} ${utcLabel}`;
+}
+
 /** "2026-12-09" -> "Dec 9, 2026". */
 export function date(isoDate: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {

@@ -1,6 +1,7 @@
 ---
 /**
- * An impact's plain-words label with its shape and colour. `icon` draws the
+ * A verifier impact's label with its shape and colour, in the risk-label
+ * look (see RiskTag.astro; names from `impacts` in en.ts match `risk`). `icon` draws the
  * shape alone, for tight spaces, with the word kept for screen readers and
  * as a tooltip.
  */
@@ -34,7 +35,7 @@ const shape = size === 'lg' ? 14 : size === 'md' ? 11 : 10;
     height: 1.5rem;
     padding: 0 9px 0 7px;
     border-radius: 999px;
-    font-weight: 700;
+    font-weight: 600;
     font-size: 0.8125rem;
     line-height: 1;
     white-space: nowrap;
@@ -60,14 +61,16 @@ const shape = size === 'lg' ? 14 : size === 'md' ? 11 : 10;
   .icon.sm {
     width: 1.25rem;
   }
+  /* Same look as RiskTag: one set of risk colours site-wide. */
   .impact-direct {
-    background: var(--impact-direct);
-    color: var(--impact-direct-ink);
+    background: var(--risk-direct-bg);
+    color: var(--risk-direct-ink);
+    border-color: var(--risk-direct-line);
   }
   .impact-guarded {
-    background: var(--impact-guarded);
-    color: var(--impact-guarded-ink);
-    border-color: var(--impact-guarded-line);
+    background: var(--risk-guarded-bg);
+    color: var(--risk-guarded-ink);
+    border-color: var(--risk-guarded-line);
   }
   .impact-unaffected {
     background: var(--impact-unaffected-soft);

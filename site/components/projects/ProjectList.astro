@@ -1,0 +1,520 @@
+---
+/**
+ * Every app (project) on one row each: name, risk label(s), value, least
+ * advanced migration stage and the latest status update; the row opens the
+ * project page. Server-rendered in risk-then-value order (projectSummaries),
+ * so without JS the list is complete. A small script adds the filters
+ * (exposure level, immutable, stage, category) and sorting, kept in the
+ * query string: the parameters are documented in
+ * site/scripts/project-filters.ts (e.g. /projects/?level=direct,
+ * /projects/?immutable=1).
+ */
+import type { ProjectSummary } from '@lib/aggregate';
+import { RISK_LEVELS, riskCounts } from '@lib/aggregate';
+import { MIGRATION_STAGES, MIGRATION_STAGE_UNKNOWN } from '@schema/registry';
+import ProjectIcon from '../ProjectIcon.astro';
+import RiskTag from '../RiskTag.astro';
+import InfoTip from '../InfoTip.astro';
+import MigrationSteps from '../MigrationSteps.astro';
+import { getStrings } from '../../i18n';
+import { date, usdCompact, usdFull } from '../../utils/format';
+import { lastStatusUpdate, stageAt, valueState } from '../../utils/projects';
+import '../../styles/table.css';
+
+interface Props {
+  list: ProjectSummary[];
+}
+const { list } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const ps = t.projects;
+const counts = riskCounts(list);
+const levels = RISK_LEVELS.filter((l) => counts[l] > 0);
+
+// Filter options list only values that occur, in canonical order; the unknown stage last.
+const stages = [...MIGRATION_STAGES, MIGRATION_STAGE_UNKNOWN].filter((stage) =>
+  list.some((s) => stageAt(s.stageIndex) === stage),
+);
+const categories = (Object.keys(t.categories) as (keyof typeof t.categories)[]).filter((c) =>
+  list.some((s) => s.category === c),
+);
+
+const rows = list.map((s, order) => {
+  const stage = stageAt(s.stageIndex);
+  return {
+    s,
+    order,
+    stage,
+    state: valueState(s),
+    updated: lastStatusUpdate(s.rows),
+    uses: s.usages.map((u) => t.usages[u].name).join(', '),
+  };
+});
+---
+
+<div class="apps" data-apps>
+  <div class="apps-controls" role="group" aria-label={ps.controlsLabel} data-controls hidden>
+    <div class="chips" role="group" aria-label={ps.filterLevel}>
+      <button type="button" class="chip" data-level="" aria-pressed="true">
+        {ps.all} <span class="n num">{list.length}</span>
+      </button>
+      {
+        levels.map((l) => (
+          <button type="button" class="chip" data-level={l} aria-pressed="false">
+            <RiskTag level={l} size="sm" describe={false} />
+            <span class="n num">{counts[l]}</span>
+          </button>
+        ))
+      }
+      {
+        counts.immutable > 0 && (
+          <button type="button" class="chip toggle" data-immutable aria-pressed="false">
+            <svg class="lock" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+              <rect x="2" y="5.2" width="8" height="5.8" rx="1" />
+              <path d="M3.9 5.4V3.9a2.1 2.1 0 0 1 4.2 0v1.5" fill="none" stroke-width="1.5" />
+            </svg>
+            {ps.immutableToggle} <span class="n num">{counts.immutable}</span>
+          </button>
+        )
+      }
+    </div>
+    <div class="toolbar">
+      <label>
+        <span>{ps.filterStage}</span>
+        <select data-filter="stage">
+          <option value="">{ps.all}</option>
+          {stages.map((stage) => <option value={stage}>{t.stages[stage].name}</option>)}
+        </select>
+      </label>
+      <label>
+        <span>{ps.filterCategory}</span>
+        <select data-filter="category">
+          <option value="">{ps.all}</option>
+          {categories.map((c) => <option value={c}>{t.categories[c]}</option>)}
+        </select>
+      </label>
+      <label>
+        <span>{ps.sort}</span>
+        <select data-sort>
+          <option value="risk">{ps.sortRisk}</option>
+          <option value="value">{ps.sortValue}</option>
+          <option value="name">{ps.sortName}</option>
+          <option value="stage">{ps.sortStage}</option>
+        </select>
+      </label>
+      <button type="button" class="btn" data-reset>{ps.reset}</button>
+      <p class="count num" aria-live="polite" data-count data-template={ps.showing}></p>
+    </div>
+  </div>
+
+  <div class="apps-wrap">
+    <table class="apps-table">
+      <caption class="sr-only">{ps.caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="c-app">{ps.col.app}</th>
+          <th scope="col" class="c-risk">{ps.col.risk}</th>
+          <th scope="col" class="c-value">{ps.col.value}</th>
+          <th scope="col" class="c-stage">{ps.col.stage}</th>
+          <th scope="col" class="c-updated">{ps.col.updated}</th>
+        </tr>
+      </thead>
+      <tbody data-apps-body>
+        {
+          rows.map(({ s, order, stage, state, updated, uses }) => (
+            <tr
+              class={`app level-${s.level}`}
+              data-order={order}
+              data-level={s.level}
+              data-immutable={s.immutable ? '1' : '0'}
+              data-stage={stage}
+              data-stage-index={s.stageIndex}
+              data-category={s.category}
+              data-usd={s.usd ?? -1}
+              data-name={s.project.name}
+            >
+              <th scope="row" class="c-app">
+                <div class="app-cell">
+                  <ProjectIcon id={s.project.id} name={s.project.name} size={28} />
+                  <span class="names">
+                    <a class="project-link" href={`/projects/${s.project.id}/`}>
+                      {s.project.name}
+                    </a>
+                    <span class="sub">
+                      {t.categories[s.category]}
+                      {s.rows.length > 1 && ` · ${ps.verifierCount(s.rows.length)}`}
+                    </span>
+                  </span>
+                </div>
+              </th>
+              <td class="c-risk">
+                <span class="tags">
+                  <RiskTag level={s.level} size="sm" describe={false} />
+                  {s.immutable && <RiskTag level="immutable" size="sm" describe={false} />}
+                </span>
+              </td>
+              <td class="c-value">
+                {state === 'usd' && (
+                  <span class="value">
+                    <span class="amount num" title={usdFull(s.usd, L)}>
+                      {usdCompact(s.usd, L)}
+                    </span>
+                    {s.stale > 0 && <span class="flag flag-stale">{t.table.stale}</span>}
+                    {s.missing > 0 && <InfoTip text={t.terms.untrackedTip(s.missing)} align="end" />}
+                  </span>
+                )}
+                {state === 'non-tvl' && (
+                  <span class="value uses">
+                    <span class="sr-only">{`${ps.usesFor}: `}</span>
+                    {uses}
+                  </span>
+                )}
+                {state === 'migrated' && (
+                  <span class="value">
+                    <span class="flag flag-ok">{t.table.migrated}</span>
+                    <InfoTip text={ps.migratedTip} align="end" />
+                  </span>
+                )}
+                {(state === 'untracked' || state === 'missing') && (
+                  <span class="value">
+                    <span class="flag">{state === 'untracked' ? t.table.untracked : t.table.missing}</span>
+                    <InfoTip text={state === 'untracked' ? ps.untrackedTip : ps.missingTip} align="end" />
+                  </span>
+                )}
+              </td>
+              <td class="c-stage">
+                <MigrationSteps stage={stage} inline />
+              </td>
+              <td class="c-updated" data-label={ps.col.updated}>
+                {updated && (
+                  <time class="num" datetime={updated}>
+                    {date(updated, L)}
+                  </time>
+                )}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+    <p class="no-match" data-no-match hidden>{ps.noMatch}</p>
+  </div>
+  <p class="fine rollup">{ps.rollup} {ps.stageUnknownNote}</p>
+</div>
+
+<script>
+  import { comparator, filterQuery, matches, parseFilter, type Filter, type Item, type Sort } from '../../scripts/project-filters';
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-apps]')) init(root);
+
+  function init(root: HTMLElement) {
+    const body = root.querySelector<HTMLTableSectionElement>('tbody[data-apps-body]');
+    if (!body) return;
+    const rows = [...body.querySelectorAll<HTMLTableRowElement>('tr[data-order]')];
+    const items = new Map<HTMLTableRowElement, Item>(
+      rows.map((r) => [
+        r,
+        {
+          order: Number(r.dataset.order),
+          level: r.dataset.level ?? '',
+          immutable: r.dataset.immutable === '1',
+          stage: r.dataset.stage ?? '',
+          stageIndex: Number(r.dataset.stageIndex),
+          category: r.dataset.category ?? '',
+          usd: Number(r.dataset.usd),
+          name: r.dataset.name ?? '',
+        },
+      ]),
+    );
+
+    // The whole row opens the project page; the name stays the one link for
+    // keyboard and assistive tech, so this only widens the pointer target.
+    body.addEventListener('click', (e) => {
+      const target = e.target as Element;
+      if (target.closest('a, button') || getSelection()?.toString()) return;
+      const link = target.closest('tr')?.querySelector<HTMLAnchorElement>('a.project-link');
+      if (!link) return;
+      if (e.metaKey || e.ctrlKey) window.open(link.href, '_blank', 'noopener');
+      else link.click();
+    });
+
+    const controls = root.querySelector<HTMLElement>('[data-controls]');
+    const stage = root.querySelector<HTMLSelectElement>('select[data-filter="stage"]');
+    const category = root.querySelector<HTMLSelectElement>('select[data-filter="category"]');
+    const sort = root.querySelector<HTMLSelectElement>('select[data-sort]');
+    const count = root.querySelector<HTMLElement>('[data-count]');
+    const noMatch = root.querySelector<HTMLElement>('[data-no-match]');
+    if (!controls || !stage || !category || !sort || !count || !noMatch) return;
+    const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('button[data-level]')];
+    const immutable = root.querySelector<HTMLButtonElement>('button[data-immutable]');
+    controls.hidden = false;
+
+    const values = (s: HTMLSelectElement) => [...s.options].map((o) => o.value).filter(Boolean);
+    let state: Filter = parseFilter(new URLSearchParams(location.search), {
+      stages: values(stage),
+      categories: values(category),
+    });
+
+    const render = () => {
+      for (const b of levelButtons) b.setAttribute('aria-pressed', String(b.dataset.level === state.level));
+      immutable?.setAttribute('aria-pressed', String(state.immutable));
+      stage.value = state.stage;
+      category.value = state.category;
+      sort.value = state.sort;
+
+      let shown = 0;
+      for (const [row, item] of items) {
+        const match = matches(item, state);
+        row.hidden = !match;
+        if (match) shown += 1;
+      }
+      const sorted = [...items].sort(([, a], [, b]) => comparator(state.sort, document.documentElement.lang)(a, b));
+      for (const [row] of sorted) body.append(row);
+      noMatch.hidden = shown > 0;
+      count.textContent = (count.dataset.template ?? '')
+        .replace('{shown}', String(shown))
+        .replace('{total}', String(items.size));
+      history.replaceState(history.state, '', `${location.pathname}${filterQuery(state)}${location.hash}`);
+    };
+
+    const set = (patch: Partial<Filter>) => {
+      state = { ...state, ...patch };
+      render();
+    };
+    for (const b of levelButtons) b.addEventListener('click', () => set({ level: (b.dataset.level ?? '') as Filter['level'] }));
+    immutable?.addEventListener('click', () => set({ immutable: !state.immutable }));
+    stage.addEventListener('change', () => set({ stage: stage.value }));
+    category.addEventListener('change', () => set({ category: category.value }));
+    sort.addEventListener('change', () => set({ sort: sort.value as Sort }));
+    root.querySelector('[data-reset]')?.addEventListener('click', () =>
+      set({ level: '', immutable: false, stage: '', category: '', sort: 'risk' }),
+    );
+    render();
+  }
+</script>
+
+<style>
+  .apps-controls {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .apps-controls[hidden] {
+    display: none;
+  }
+  .apps-controls .toolbar {
+    margin-bottom: 0;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 2rem;
+    padding: 3px 10px 3px 5px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .chip[data-level=''],
+  .chip.toggle {
+    padding-left: 12px;
+  }
+  .chip:hover {
+    border-color: var(--line-strong);
+  }
+  .chip[aria-pressed='true'] {
+    border-color: var(--text);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--text);
+  }
+  .chip .n {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .chip :global(.risk) {
+    cursor: inherit;
+  }
+  .lock {
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 0;
+  }
+  .lock path {
+    stroke-width: 1.5;
+  }
+
+  .apps-wrap {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .apps-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+  }
+  thead th {
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  thead .c-value {
+    text-align: right;
+  }
+  .app > * {
+    padding: 10px 14px;
+    vertical-align: middle;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    font-weight: inherit;
+  }
+  .app:first-child > * {
+    border-top: 0;
+  }
+  .app {
+    cursor: pointer;
+  }
+  .app:hover {
+    background: var(--surface-2);
+  }
+  .app:focus-within {
+    background: var(--surface-2);
+  }
+  .app-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .names {
+    display: grid;
+    min-width: 0;
+  }
+  .project-link {
+    font-weight: 650;
+    color: var(--text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .project-link:hover {
+    text-decoration: underline;
+  }
+  .sub {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .c-value {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .value {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .amount {
+    font-weight: 700;
+  }
+  .uses {
+    display: inline-block;
+    font-size: 0.875rem;
+    color: var(--muted);
+    white-space: normal;
+    text-align: right;
+  }
+  .c-updated {
+    font-size: 0.875rem;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .no-match {
+    padding: 20px 14px;
+    color: var(--muted);
+  }
+  .rollup {
+    margin-top: 10px;
+    max-width: 90ch;
+  }
+
+  @media (max-width: 760px) {
+    .apps-table,
+    .apps-table tbody {
+      display: block;
+    }
+    .apps-table thead {
+      display: none;
+    }
+    .app {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'app value'
+        'risk risk'
+        'stage updated';
+      align-items: center;
+      gap: 6px 12px;
+      padding: 12px 14px;
+      border-top: 1px solid var(--line);
+    }
+    .app[hidden] {
+      display: none;
+    }
+    .app:first-child {
+      border-top: 0;
+    }
+    .app > * {
+      padding: 0;
+      border: 0;
+    }
+    .c-app {
+      grid-area: app;
+    }
+    .c-value {
+      grid-area: value;
+    }
+    .c-risk {
+      grid-area: risk;
+      padding-left: 38px;
+    }
+    .c-stage {
+      grid-area: stage;
+      padding-left: 38px;
+    }
+    .c-updated {
+      grid-area: updated;
+      font-size: 0.75rem;
+      text-align: right;
+      color: var(--muted);
+    }
+    .c-updated:not(:empty)::before {
+      content: attr(data-label) ' ';
+    }
+    .uses {
+      display: block;
+      max-width: 9rem;
+      text-align: right;
+    }
+  }
+</style>

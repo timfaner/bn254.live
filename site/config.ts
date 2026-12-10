@@ -14,8 +14,8 @@ export const SITE = {
   curve: 'bn254' as Curve,
   /** How often the collectors run (hours). Stated on the site. */
   refreshHours: 6,
-  /** Warn visitors when the snapshot is older than this (hours). */
-  overdueAfterHours: 18,
+  /** Mark the header's update stamp as overdue when the snapshot is older than this (hours). */
+  overdueAfterHours: 12,
   /** Range buttons (days) offered on time-series charts, besides "all". */
   chartRanges: [30, 90],
   /** Weeks of security estimates the overview's chart shows, up to the latest day with data or an entry. */
@@ -56,6 +56,24 @@ export function repoLink(path = ''): string | null {
   const base = SITE.repoUrl.replace(/\/$/, '');
   return path ? `${base}/tree/${SITE.repoBranch}/${path.replace(/^\//, '')}` : base;
 }
+
+/**
+ * Where a team sends a migration update. With SITE.repoUrl set: a new GitHub
+ * issue from .github/ISSUE_TEMPLATE/migration-update.yml, its title naming
+ * the project (and its form field prefilled) when `projectId` is given. Without it (for now): the
+ * methodology page's contribute section.
+ */
+export function submitUpdateUrl(projectId?: string): string {
+  if (!SITE.repoUrl) return '/methodology/#contribute';
+  const base = SITE.repoUrl.replace(/\/$/, '');
+  const title = projectId ? `Migration update: ${projectId}` : 'Migration update';
+  // Issue forms prefill a field from a query parameter named after its id.
+  const project = projectId ? `&project=${encodeURIComponent(projectId)}` : '';
+  return `${base}/issues/new?template=migration-update.yml&title=${encodeURIComponent(title)}${project}`;
+}
+
+/** True for links that leave the site (shown with an outward arrow). */
+export const isExternal = (href: string): boolean => /^https?:\/\//.test(href);
 
 /** Address-page prefix per chain slug (Contract.chain). Unknown chains render as text. */
 export const EXPLORERS: Record<string, string> = {

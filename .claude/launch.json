@@ -1,6 +1,9 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "preview", "runtimeExecutable": "npm", "runtimeArgs": ["run", "preview", "--", "--port", "4321"], "port": 4321 }
+    { "name": "preview", "runtimeExecutable": "npm", "runtimeArgs": ["run", "preview", "--", "--port", "4321"], "port": 4321 },
+    { "name": "dev-home", "runtimeExecutable": "npx", "runtimeArgs": ["astro", "dev", "--port", "4331"], "port": 4331 },
+    { "name": "dev-projects", "runtimeExecutable": "npx", "runtimeArgs": ["astro", "dev", "--port", "4332"], "port": 4332 },
+    { "name": "dev-docs", "runtimeExecutable": "npx", "runtimeArgs": ["astro", "dev", "--port", "4333"], "port": 4333 }
   ]
 }

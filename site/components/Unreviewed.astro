@@ -1,0 +1,26 @@
+---
+/**
+ * The `*` after a security estimate that is NOT peer reviewed ("68*"), with
+ * a tooltip on hover and keyboard focus. Reserved for that one meaning; the
+ * footer explains it site-wide. CSS only (styles: "Disclosure conventions"
+ * in global.css).
+ *
+ * Renders a <button>: do not place it inside a link.
+ *
+ *   68<Unreviewed title={t.terms.unreviewed(date(f.date, L))} />
+ */
+interface Props {
+  /** Tooltip and accessible name, e.g. "Unreviewed claim, Dec 9, 2026" (terms.unreviewed). */
+  title: string;
+  /** Which side the bubble is anchored to on wide screens (default: centred). */
+  align?: 'center' | 'start' | 'end';
+}
+const { title, align = 'center' } = Astro.props;
+---
+
+<span class="tip-host unreviewed" data-align={align === 'center' ? undefined : align}
+  ><button type="button" class="tip-trigger" aria-label={title}>*</button><span
+    class="tip-bubble"
+    aria-hidden="true">{title}</span
+  ></span
+>

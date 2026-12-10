@@ -22,6 +22,21 @@
  *    up to all rows; the USD per usage follows the headline rules, and a
  *    usage with nothing in the total says why (see UsageTotal.noFigure)
  *    instead of showing $0.
+ *
+ * Project rollup (projectSummaries; what headings, search and cards show,
+ * where the unit is the project, not the verifier):
+ *  - a project's risk level is the worst impact among its *counted* rows
+ *    (direct beats guarded); a project with no counted row is `non-tvl`: it
+ *    relies on BN254 for something other than money held (identity, login,
+ *    randomness, attestations) or is not affected at all, and holds nothing
+ *    in the total;
+ *  - `immutable` when any counted row is immutable (an overlay on the level,
+ *    not a level of its own);
+ *  - its USD is the sum of its *exposed* rows with a reading, so the project
+ *    figures add up to the headline; null (never 0) when none has one;
+ *  - its stage is the least advanced known stage among its counted rows (all
+ *    rows when none is counted): a project has migrated only when every
+ *    verifier has.
  */
 import {
   ComponentKind as ComponentKindEnum,
@@ -31,7 +46,17 @@ import {
   isCounted,
   verifierKey,
 } from '../schema/registry';
-import type { Component, ComponentKind, Curve, Impact, MigrationStage, Project, Usage, Verifier } from '../schema/registry';
+import type {
+  Category,
+  Component,
+  ComponentKind,
+  Curve,
+  Impact,
+  MigrationStage,
+  Project,
+  Usage,
+  Verifier,
+} from '../schema/registry';
 import type { ExposureReading, Snapshot } from '../schema/snapshot';
 
 /** Impacts in schema order: direct, guarded, unaffected. */
@@ -408,6 +433,113 @@ export function migrationSummary(rows: readonly VerifierRow[]): MigrationSummary
     unknown: summarise(counted.filter((r) => r.stageIndex === -1)),
     immutable: summarise(counted.filter((r) => r.immutable)),
   };
+}
+
+// ------------------------------------------------------------ project rollup
+
+/**
+ * A project's risk level, for project-level views (headings, search, cards):
+ *   direct   at least one counted verifier is `direct`;
+ *   guarded  counted verifiers exist, all `guarded`;
+ *   non-tvl  no counted verifier: it relies on BN254 for identity, login,
+ *            randomness, attestations and the like (or is not affected), and
+ *            nothing of it is in the total.
+ * `immutable` is an overlay shown beside the level, never a level itself.
+ */
+export type RiskLevel = 'direct' | 'guarded' | 'non-tvl';
+/** Risk levels, worst first: the order projectSummaries sorts by. */
+export const RISK_LEVELS = ['direct', 'guarded', 'non-tvl'] as const satisfies readonly RiskLevel[];
+
+const RISK_RANK: Record<RiskLevel, number> = { direct: 0, guarded: 1, 'non-tvl': 2 };
+
+/** One project with its verifier rows rolled up (rules at the top of this file). */
+export interface ProjectSummary {
+  project: Project;
+  /** Every row of the project on the curve, in table order (compareRows). */
+  rows: VerifierRow[];
+  /** Worst impact among its counted rows; `non-tvl` when none is counted. */
+  level: RiskLevel;
+  /** True when any counted row is immutable. */
+  immutable: boolean;
+  /** Counted rows that are immutable. */
+  immutableCount: number;
+  /** Counted rows (the verifiers that can contribute to the total). */
+  countedCount: number;
+  /** Sum of its exposed rows with a reading; null when none has one. */
+  usd: number | null;
+  /** Exposed rows with a stale reading (included in usd). */
+  stale: number;
+  /** Exposed rows without a reading (excluded from usd). */
+  missing: number;
+  /**
+   * Least advanced known stage (index into MIGRATION_STAGES) among its
+   * counted rows, or among all rows when none is counted; -1 when every
+   * stage considered is unknown.
+   */
+  stageIndex: number;
+  /** Distinct usages, in row order. */
+  usages: Usage[];
+  /** The project's category (one per project in the registry). */
+  category: Category;
+}
+
+/** Roll one project's rows up (rows: that project's rows, table order). */
+export function summarizeProject(project: Project, rows: readonly VerifierRow[]): ProjectSummary {
+  const counted = rows.filter((r) => r.counted);
+  const t = total(rows.filter((r) => r.exposed));
+  const known = (counted.length > 0 ? counted : rows).map((r) => r.stageIndex).filter((i) => i >= 0);
+  const immutableCount = counted.filter((r) => r.immutable).length;
+  return {
+    project,
+    rows: [...rows],
+    level: counted.length === 0 ? 'non-tvl' : counted.some((r) => r.impact === 'direct') ? 'direct' : 'guarded',
+    immutable: immutableCount > 0,
+    immutableCount,
+    countedCount: counted.length,
+    usd: t.usd,
+    stale: t.stale,
+    missing: t.missing,
+    stageIndex: known.length > 0 ? Math.min(...known) : -1,
+    usages: [...new Set(rows.map((r) => r.verifier.usage))],
+    category: project.category,
+  };
+}
+
+/** Default project order: risk level (direct, guarded, non-tvl), then USD descending (null last), then name. */
+export function compareProjects(a: ProjectSummary, b: ProjectSummary): number {
+  return (
+    RISK_RANK[a.level] - RISK_RANK[b.level] ||
+    (b.usd ?? -1) - (a.usd ?? -1) ||
+    a.project.name.localeCompare(b.project.name) ||
+    a.project.id.localeCompare(b.project.id)
+  );
+}
+
+/**
+ * One summary per project with at least one row on the dashboard's curve,
+ * sorted with compareProjects. Project USD figures add up to the headline.
+ */
+export function projectSummaries(d: Pick<Dashboard, 'rows'>): ProjectSummary[] {
+  const byProject = new Map<string, VerifierRow[]>();
+  for (const r of d.rows) {
+    const list = byProject.get(r.project.id);
+    if (list) list.push(r);
+    else byProject.set(r.project.id, [r]);
+  }
+  return [...byProject.values()].map((rows) => summarizeProject(rows[0]!.project, rows)).sort(compareProjects);
+}
+
+/** Number of projects per risk level, plus those with any immutable counted verifier. */
+export type RiskCounts = Record<RiskLevel | 'immutable', number>;
+
+/** Counts projects per risk level; `immutable` overlaps the levels. */
+export function riskCounts(list: readonly ProjectSummary[]): RiskCounts {
+  const out: RiskCounts = { direct: 0, guarded: 0, 'non-tvl': 0, immutable: 0 };
+  for (const p of list) {
+    out[p.level] += 1;
+    if (p.immutable) out.immutable += 1;
+  }
+  return out;
 }
 
 // --------------------------------------------------------- reliance graph

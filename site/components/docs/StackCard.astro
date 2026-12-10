@@ -1,0 +1,148 @@
+---
+/**
+ * One building block on the shared stack page (a shared component, a
+ * trusted setup, a proof system, a place where verification runs) and the
+ * projects that share it: a heading, one line on what it is, how many
+ * projects and verifiers rest on it and their combined value (headline
+ * rules, each verifier once), then the projects (AppList). Extra lines go
+ * in the default slot, under the note.
+ */
+import type { StackGroup } from '@lib/stack';
+import AppList from './AppList.astro';
+import InfoTip from '../InfoTip.astro';
+import { getStrings } from '../../i18n';
+import { DASH, usdCompact, usdFull } from '../../utils/format';
+
+interface Props {
+  id?: string;
+  title: string;
+  /** Link on the title (a component's own page). */
+  href?: string;
+  /** Small label above the title. */
+  kicker?: string;
+  /** One line on what it is. Plain text. */
+  note?: string;
+  group: Pick<StackGroup, 'rows' | 'apps' | 'total'>;
+  /** Projects shown before the fold. */
+  cap?: number;
+  /** Put the ⓘ on "verifiers" (its first use on the page). */
+  verifierTip?: boolean;
+}
+const { id, title, href, kicker, note, group, cap = 5, verifierTip = false } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const c = t.components;
+const usd = group.total.usd;
+const noFigure = group.rows.some((r) => r.exposed) ? c.noFigure.untracked : c.noFigure.uncounted;
+---
+
+<article class="card" id={id}>
+  <header class="top">
+    <div class="what">
+      {kicker && <span class="kicker">{kicker}</span>}
+      <h4 class="title">{href ? <a href={href}>{title}</a> : title}</h4>
+      {note && <p class="note">{note}</p>}
+      <slot />
+    </div>
+    {
+      group.rows.length > 0 && (
+        <div class="fig">
+          <span class:list={['value', 'num', { none: usd === null }]} title={usd !== null ? usdFull(usd, L) : undefined}>
+            {usd !== null ? usdCompact(usd, L) : DASH}
+          </span>
+          <span class="label">{usd !== null ? c.value : noFigure}</span>
+        </div>
+      )
+    }
+  </header>
+  {
+    group.rows.length === 0 ? (
+      <p class="muted empty">{c.unused}</p>
+    ) : (
+      <>
+        <p class="counts">
+          {c.projects(group.apps.length)}
+          <span aria-hidden="true"> · </span>
+          {c.verifiers(group.rows.length)}
+          {verifierTip && <InfoTip text={t.terms.verifierTip} />}
+        </p>
+        <AppList apps={group.apps} cap={cap} />
+      </>
+    )
+  }
+</article>
+
+<style>
+  .card {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-width: 0;
+    padding: 16px 18px 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    scroll-margin-top: 24px;
+  }
+  .card:target {
+    border-color: var(--line-strong);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px 16px;
+  }
+  .what {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .title {
+    font-size: 1.0625rem;
+    font-weight: 750;
+    line-height: 1.3;
+  }
+  .title a {
+    color: var(--text);
+  }
+  .note {
+    font-size: 0.875rem;
+    color: var(--text-2);
+    max-width: 60ch;
+  }
+  .fig {
+    display: grid;
+    justify-items: end;
+    text-align: right;
+    flex: none;
+  }
+  .value {
+    font-size: 1.375rem;
+    font-weight: 760;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  .value.none {
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .label {
+    font-size: 0.75rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .counts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 2px;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .empty {
+    font-size: 0.875rem;
+    padding-bottom: 8px;
+  }
+</style>

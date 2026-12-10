@@ -6,7 +6,7 @@
     "validate": "tsx scripts/validate.ts",
     "collect": "tsx collectors/run.ts",
     "backfill": "tsx collectors/backfill.ts",
-    "test": "tsx --test collectors/*.test.ts lib/*.test.ts site/charts/*.test.ts",
+    "test": "tsx --test collectors/*.test.ts lib/*.test.ts site/charts/*.test.ts site/scripts/*.test.ts",
     "dev": "astro dev",
     "build": "npm run validate && astro build",
     "preview": "astro preview",

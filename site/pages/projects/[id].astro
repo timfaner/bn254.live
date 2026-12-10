@@ -1,7 +1,8 @@
 ---
 /**
- * One project: each of its verifiers on the curve, its impact stated first,
- * then the four questions in order (docs/structure.md section 4, "detail page" column):
+ * One project: its risk label, value and a call for status updates, then
+ * each of its verifiers on the curve with its risk label and migration
+ * status stated first, then the four questions in order (docs/structure.md section 4, "detail page" column):
  * what would be lost, where it is verified, what else stands in the way, and
  * what it is shared with. `precondition` and `operatorCanForge` are recorded
  * in the registry only and never shown.
@@ -9,8 +10,9 @@
  */
 import type { GetStaticPaths } from 'astro';
 import Base from '../../layouts/Base.astro';
-import Banner from '../../components/Banner.astro';
-import ImpactBadge from '../../components/ImpactBadge.astro';
+import RiskTag from '../../components/RiskTag.astro';
+import InfoTip from '../../components/InfoTip.astro';
+import SubmitUpdate from '../../components/projects/SubmitUpdate.astro';
 import ProjectIcon from '../../components/ProjectIcon.astro';
 import MigrationSteps from '../../components/MigrationSteps.astro';
 import UsdValue from '../../components/UsdValue.astro';
@@ -18,7 +20,7 @@ import Figure from '../../components/Figure.astro';
 import AreaChart from '../../components/charts/AreaChart.astro';
 import Stack from '../../components/stack/Stack.astro';
 import UsageIcon from '../../components/UsageIcon.astro';
-import type { VerifierRow } from '@lib/aggregate';
+import { summarizeProject, type VerifierRow } from '@lib/aggregate';
 import type { Mitigation } from '@schema/registry';
 import { getData, notesFor, seriesFor } from '../../utils/data';
 import { chartMarkers } from '../../utils/markers';
@@ -26,6 +28,7 @@ import { explorerUrl, SITE } from '../../config';
 import { getStrings } from '../../i18n';
 import { date, dateTimeUtc, shortAddress, usdCompact, usdFull } from '../../utils/format';
 import { chainName, mitigationName, proofSystemName } from '../../utils/names';
+import { valueState, verifierLevel } from '../../utils/projects';
 
 export const getStaticPaths = (() => {
   const { dashboard } = getData();
@@ -41,8 +44,9 @@ const q = t.questions;
 const data = getData();
 const rows = data.dashboard.rows.filter((r) => r.project.id === id);
 const project = rows[0]!.project;
-const exposed = rows.filter((r) => r.exposed && r.usd !== null);
-const counted = exposed.length > 0 ? exposed.reduce((s, r) => s + r.usd!, 0) : null;
+const summary = summarizeProject(project, rows);
+const state = valueState(summary);
+const ps = t.projects;
 
 const label = (value: string, names: Record<string, string>) => names[value] ?? value;
 const href = (r: VerifierRow) => `/projects/${r.project.id}/#${r.verifier.id}`;
@@ -103,11 +107,13 @@ const entries = rows.map((row) => {
     captions: [
       caption,
       gaps && p.historyGaps,
+      series.length > 0 && ps.trend.priceCaveat,
       series.some((s) => s.stale) && t.chart.staleDays(series.filter((s) => s.stale).length),
       ...notes
         .filter((n) => series.length > 1 && n.date >= series[0]!.date && n.date <= series.at(-1)!.date)
         .map((n) => t.chart.noteLine(date(n.date, L), n.text)),
     ],
+    level: verifierLevel(row),
     target: v.migration.target ? label(v.migration.target, t.targets) : null,
     proofSystem: v.proofSystem ? proofSystemName(v.proofSystem, t) : null,
   };
@@ -115,7 +121,6 @@ const entries = rows.map((row) => {
 ---
 
 <Base title={`${project.name} · ${t.site.titleSuffix}`} description={p.metaDescription(project.name)}>
-  <Banner slot="banner" finding={data.banner} exposedLink={false} />
   <div class="wrap">
     <nav class="crumbs" aria-label={p.breadcrumbLabel}>
       <a href="/projects/">{p.breadcrumb}</a>
@@ -127,9 +132,13 @@ const entries = rows.map((row) => {
       <ProjectIcon id={project.id} name={project.name} size={56} />
       <div class="title">
         <h1>{project.name}</h1>
+        <p class="tags">
+          <RiskTag level={summary.level} />
+          {summary.immutable && <RiskTag level="immutable" />}
+        </p>
         <p class="meta">
           <span>{t.categories[project.category]}</span>
-          <span>{p.verifiers(rows.length)}</span>
+          <span>{p.verifiers(rows.length)}<InfoTip text={t.terms.verifierTip} /></span>
           {
             project.website && (
               <a href={project.website} rel="noopener noreferrer">
@@ -139,12 +148,44 @@ const entries = rows.map((row) => {
           }
         </p>
       </div>
-      <div class="total">
-        <span class="kicker">{p.value}</span>
-        <span class="num value" title={counted !== null ? usdFull(counted, L) : undefined}>{usdCompact(counted, L)}</span>
-      </div>
+      {
+        state === 'non-tvl' ? (
+          <div class="total">
+            <span class="kicker">{p.usesFor}</span>
+            <span class="uses">{summary.usages.map((u) => t.usages[u].name).join(', ')}</span>
+          </div>
+        ) : (
+          <div class="total">
+            <span class="kicker">
+              {p.value}
+              <InfoTip text={t.terms.dependenceTip} align="end" />
+            </span>
+            {state === 'usd' ? (
+              <span class="value-line">
+                <span class="num value" title={usdFull(summary.usd, L)}>
+                  {usdCompact(summary.usd, L)}
+                </span>
+                {summary.missing > 0 && <InfoTip text={t.terms.untrackedTip(summary.missing)} align="end" />}
+              </span>
+            ) : (
+              <span class="value-line">
+                <span class:list={['flag', { 'flag-ok': state === 'migrated' }]}>
+                  {state === 'migrated' ? t.table.migrated : state === 'untracked' ? t.table.untracked : t.table.missing}
+                </span>
+                <InfoTip
+                  text={state === 'migrated' ? ps.migratedTip : state === 'untracked' ? ps.untrackedTip : ps.missingTip}
+                  align="end"
+                />
+              </span>
+            )}
+          </div>
+        )
+      }
     </header>
     {project.description && <p class="desc">{project.description}</p>}
+    <div class="cta">
+      <SubmitUpdate projectId={project.id} />
+    </div>
 
     {
       rows.length > 1 && (
@@ -152,8 +193,8 @@ const entries = rows.map((row) => {
           {rows.map((r) => (
             <li>
               <a href={`#${r.verifier.id}`}>
-                <ImpactBadge impact={r.impact} size="sm" icon />
                 <span>{r.verifier.name}</span>
+                <RiskTag level={verifierLevel(r)} size="sm" describe={false} />
               </a>
             </li>
           ))}
@@ -162,7 +203,7 @@ const entries = rows.map((row) => {
     }
 
     {
-      entries.map(({ row, v, links, points, markers, captions, target, proofSystem }, i) => (
+      entries.map(({ row, v, links, points, markers, captions, level, target, proofSystem }, i) => (
         <article class="dep" id={v.id} aria-labelledby={`${v.id}-h`}>
           <header class="dep-head">
             <div class="dep-title">
@@ -175,9 +216,27 @@ const entries = rows.map((row) => {
               </p>
             </div>
             <p class="verdict">
-              <ImpactBadge impact={row.impact} />
-              <span class="verdict-text">{t.impacts[row.impact].short}</span>
+              <span class="verdict-tags">
+                <RiskTag level={level} />
+                {row.immutable && <RiskTag level="immutable" />}
+              </span>
+              <span class="verdict-text">{level === 'non-tvl' ? t.risk['non-tvl'].tip : t.impacts[row.impact].short}</span>
             </p>
+            <div class="mig">
+              <span class="mig-label">{p.migration}</span>
+              <MigrationSteps stage={v.migration.stage} />
+              <span class="mig-updated">
+                {p.updated}{' '}
+                <time class="num" datetime={v.migration.updatedAt}>
+                  {date(v.migration.updatedAt, L)}
+                </time>
+              </span>
+              {(target || v.migration.note) && (
+                <p class="mig-note">
+                  {target && <span>{`${p.target}: ${target}.`}</span>} {v.migration.note}
+                </p>
+              )}
+            </div>
           </header>
 
           <section class="q" aria-labelledby={`${v.id}-lost`}>
@@ -302,16 +361,6 @@ const entries = rows.map((row) => {
                         : p.noContracts}
                     </span>
                   )}
-                </dd>
-              </div>
-              <div class="wide">
-                <dt>{p.migration}</dt>
-                <dd>
-                  <MigrationSteps stage={v.migration.stage} immutable={row.immutable} />
-                  {row.immutable && <span>{t.stages[v.migration.stage].name}</span>}
-                  {target && <span>{`${p.target}: ${target}`}</span>}
-                  {v.migration.note && <span class="note">{v.migration.note}</span>}
-                  <span class="small muted">{`${p.updated} ${date(v.migration.updatedAt, L)}`}</span>
                 </dd>
               </div>
             </dl>
@@ -470,6 +519,25 @@ const entries = rows.map((row) => {
   .total .kicker {
     font-size: 0.8125rem;
   }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .value-line {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .uses {
+    font-size: 1.0625rem;
+    font-weight: 650;
+    color: var(--text-2);
+  }
+  .cta {
+    margin-top: 16px;
+  }
   .total .value {
     font-size: 2rem;
     font-weight: 780;
@@ -491,10 +559,11 @@ const entries = rows.map((row) => {
   .jump a {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px 4px 5px;
+    gap: 4px 8px;
+    flex-wrap: wrap;
+    padding: 4px 5px 4px 10px;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: 14px;
     background: var(--surface);
     font-size: 0.8125rem;
     color: var(--text);
@@ -529,6 +598,44 @@ const entries = rows.map((row) => {
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 6px 12px;
+  }
+  .verdict-tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  /* Migration status: stage, last update, target and note, right under the verdict. */
+  .mig {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    background: var(--bg);
+    font-size: 0.875rem;
+  }
+  .mig-label {
+    font-weight: 650;
+    color: var(--muted);
+  }
+  .mig :global(.steps) {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .mig :global(.steps .label) {
+    font-size: 0.875rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .mig-updated {
+    color: var(--text-2);
+  }
+  .mig-note {
+    flex-basis: 100%;
+    max-width: 80ch;
+    color: var(--text-2);
   }
   .verdict-text {
     flex: 1 1 18rem;

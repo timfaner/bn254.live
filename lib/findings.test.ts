@@ -76,3 +76,11 @@ test('current estimates: latest reviewed and the lowest claim since', () => {
   assert.equal(e.reviewed?.id, 'recent-reviewed');
   assert.equal(e.claimed?.securityBits, 68);
 });
+
+test('finding schema: attack is optional short text, never empty', async () => {
+  const { Finding } = await import('../schema/findings');
+  const base = finding('x', '2026-12-09', 'unreviewed', 68);
+  assert.equal(Finding.parse(base).attack, undefined);
+  assert.equal(Finding.parse({ ...base, attack: 'STNFS precomputation' }).attack, 'STNFS precomputation');
+  assert.equal(Finding.safeParse({ ...base, attack: '' }).success, false);
+});

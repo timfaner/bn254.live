@@ -29,6 +29,9 @@ export function loadFindings(): { findings: Finding[]; issues: RegistryIssue[] }
   const seen = new Set<string>();
   for (const f of result.data) {
     if (seen.has(f.id)) issues.push({ file, message: `duplicate finding id "${f.id}"` });
+    if (f.securityBitsUpperBound && f.securityBits === undefined) {
+      issues.push({ file, message: `${f.id}: securityBitsUpperBound needs securityBits` });
+    }
     seen.add(f.id);
   }
   const findings = [...result.data].sort((a, b) => a.date.localeCompare(b.date));

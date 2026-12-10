@@ -1,15 +1,16 @@
 ---
 /**
- * Impact x usage: the counted value and number of verifiers in each
- * combination. Rows and columns with nothing in them are left out. The bar
- * in each cell is the cell's value against the largest cell, in the column's
- * impact colour. Verifiers that are not counted (not affected, or a loss
- * that is not money) are numbered, never valued.
+ * Use x risk: the value and number of verifiers in each combination. Rows
+ * are what BN254 is used for; columns are the risk labels used site-wide
+ * (Direct exposure, With safeguard, Non-TVL dependency). Rows and columns
+ * with nothing in them are left out. The bar in each valued cell is its
+ * value against the largest cell. Non-TVL dependencies (verifiers whose loss
+ * is not money, or that are not affected) are numbered, never valued.
  */
 import type { Dashboard } from '@lib/aggregate';
-import { IMPACTS, USAGES, canCount } from '@lib/aggregate';
-import type { Impact, Usage } from '@schema/registry';
-import ImpactBadge from './ImpactBadge.astro';
+import { COUNTED_IMPACTS, IMPACTS, USAGES, type RiskLevel } from '@lib/aggregate';
+import type { Usage } from '@schema/registry';
+import RiskTag from './RiskTag.astro';
 import UsageIcon from './UsageIcon.astro';
 import { getStrings } from '../i18n';
 import { date, DASH, usdCompact, usdFull } from '../utils/format';
@@ -22,20 +23,19 @@ const t = getStrings(Astro.currentLocale);
 const L = t.locale;
 const m = t.matrix;
 
-const listed = (u: Usage, impact: Impact) => d.matrix[u][impact].count + d.matrix[u][impact].uncounted;
-const impacts = IMPACTS.filter((impact) => USAGES.some((u) => listed(u, impact) > 0));
-const usages = USAGES.filter((u) => impacts.some((impact) => listed(u, impact) > 0)).sort(
+/** Verifiers of a use at a risk level: counted ones by impact; every uncounted one is non-TVL. */
+const listed = (u: Usage, level: RiskLevel) =>
+  level === 'non-tvl' ? IMPACTS.reduce((n, impact) => n + d.matrix[u][impact].uncounted, 0) : d.matrix[u][level].count;
+const levels = (['direct', 'guarded', 'non-tvl'] as const).filter((l) => USAGES.some((u) => listed(u, l) > 0));
+const valued = levels.filter((l): l is (typeof COUNTED_IMPACTS)[number] => l !== 'non-tvl');
+const usages = USAGES.filter((u) => levels.some((l) => listed(u, l) > 0)).sort(
   (a, b) =>
     (d.usages[b].usd ?? -1) - (d.usages[a].usd ?? -1) ||
     d.usages[b].count + d.usages[b].uncounted - (d.usages[a].count + d.usages[a].uncounted),
 );
-const max = Math.max(
-  0,
-  ...usages.flatMap((u) => impacts.filter(canCount).map((impact) => d.matrix[u][impact].usd ?? 0)),
-);
-const countedImpacts = impacts.filter(canCount);
-// A counted cell with no figure: "not tracked" if none of its verifiers is tracked, else "no data".
-const noFigure = (u: string, impact?: Impact) =>
+const max = Math.max(0, ...usages.flatMap((u) => valued.map((l) => d.matrix[u][l].usd ?? 0)));
+// A valued cell with no figure: "not tracked" if none of its verifiers is tracked, else "no data".
+const noFigure = (u: string, impact?: string) =>
   d.rows
     .filter((r) => r.exposed && r.verifier.usage === u && (impact ? r.impact === impact : true))
     .every((r) => r.status === 'untracked')
@@ -53,12 +53,12 @@ const noFigure = (u: string, impact?: Impact) =>
               <th scope="col" class="corner">
                 {m.corner}
               </th>
-              {impacts.map((impact) => (
-                <th scope="col" class={`col impact-${impact}`}>
-                  <ImpactBadge impact={impact} size="sm" />
+              {levels.map((l) => (
+                <th scope="col" class={`col level-${l}`}>
+                  <RiskTag level={l} size="sm" />
                 </th>
               ))}
-              {countedImpacts.length > 1 && (
+              {valued.length > 1 && (
                 <th scope="col" class="col total">
                   {m.total}
                 </th>
@@ -72,28 +72,24 @@ const noFigure = (u: string, impact?: Impact) =>
                   <UsageIcon usage={u} size={16} />
                   <span>{t.usages[u].name}</span>
                 </th>
-                {impacts.map((impact) => {
-                  const c = d.matrix[u][impact];
-                  const counted = canCount(impact) && c.count > 0;
+                {levels.map((l) => {
+                  const n = listed(u, l);
+                  const c = l === 'non-tvl' ? null : d.matrix[u][l];
                   return (
-                    <td
-                      class:list={['cell', `impact-${impact}`, { empty: listed(u, impact) === 0 }]}
-                      data-label={t.impacts[impact].name}
-                    >
-                      {listed(u, impact) === 0 ? (
+                    <td class:list={['cell', `level-${l}`, { empty: n === 0 }]} data-label={t.risk[l].name}>
+                      {n === 0 ? (
                         <span class="dot" aria-label={m.deps(0)}>
                           {DASH}
                         </span>
                       ) : (
                         <>
-                          {counted && (
+                          {c && (
                             <span class="v num" title={c.usd !== null ? usdFull(c.usd, L) : undefined}>
-                              {c.usd !== null ? usdCompact(c.usd, L) : noFigure(u, impact)}
+                              {c.usd !== null ? usdCompact(c.usd, L) : noFigure(u, l)}
                             </span>
                           )}
-                          {c.count > 0 && <span class="n">{m.deps(c.count)}</span>}
-                          {c.uncounted > 0 && <span class="n">{m.uncounted(c.uncounted)}</span>}
-                          {counted && c.usd !== null && max > 0 && (
+                          <span class="n">{m.deps(n)}</span>
+                          {c && c.usd !== null && max > 0 && (
                             <span class="bar" aria-hidden="true">
                               <i style={`width:${Math.max(2, (c.usd / max) * 100)}%`} />
                             </span>
@@ -103,9 +99,9 @@ const noFigure = (u: string, impact?: Impact) =>
                     </td>
                   );
                 })}
-                {countedImpacts.length > 1 && (
+                {valued.length > 1 && (
                   <td
-                    class:list={['cell', 'total', { single: impacts.filter((impact) => listed(u, impact) > 0).length < 2 }]}
+                    class:list={['cell', 'total', { single: levels.filter((l) => listed(u, l) > 0).length < 2 }]}
                     data-label={m.total}
                   >
                     {d.usages[u].count > 0 ? (
@@ -116,7 +112,7 @@ const noFigure = (u: string, impact?: Impact) =>
                         <span class="n">{m.deps(d.usages[u].count)}</span>
                       </>
                     ) : (
-                      <span class="n">{m.notCounted}</span>
+                      <span class="n">{DASH}</span>
                     )}
                   </td>
                 )}
@@ -182,14 +178,14 @@ const noFigure = (u: string, impact?: Impact) =>
     background: var(--bg);
     min-width: 7.5rem;
   }
-  .cell.impact-direct:not(.empty) {
-    background: var(--impact-direct-soft);
+  .cell.level-direct:not(.empty) {
+    background: var(--risk-direct-bg);
   }
-  .cell.impact-guarded:not(.empty) {
-    background: var(--impact-guarded-soft);
+  .cell.level-guarded:not(.empty) {
+    background: var(--risk-guarded-bg);
   }
-  .cell.impact-unaffected:not(.empty) {
-    background: var(--impact-unaffected-soft);
+  .cell.level-non-tvl:not(.empty) {
+    background: var(--risk-non-tvl-bg);
   }
   .cell.total {
     background: none;
@@ -222,10 +218,10 @@ const noFigure = (u: string, impact?: Impact) =>
     border-radius: 2px;
     background: var(--bar, var(--text));
   }
-  .impact-direct .bar {
+  .level-direct .bar {
     --bar: var(--impact-direct);
   }
-  .impact-guarded .bar {
+  .level-guarded .bar {
     --bar: var(--impact-guarded-line);
   }
   figcaption {

@@ -1,0 +1,36 @@
+---
+/**
+ * ⓘ with a counting-boundary note, shown on hover and on keyboard focus.
+ * Reserved for notes about what a figure counts (dependence, not expected
+ * loss; excluded untracked verifiers; project versus verifier): use the
+ * `terms.*Tip` strings. CSS only (styles: "Disclosure conventions" in
+ * global.css), so it works without JavaScript and under the site's CSP.
+ *
+ * Renders a <button>: do not place it inside a link.
+ *
+ *   <InfoTip text={t.terms.dependenceTip} />
+ *   <InfoTip text={t.terms.untrackedTip(7)} label="About this total" align="end" />
+ */
+import { getStrings } from '../i18n';
+import { nextId } from '../utils/ids';
+
+interface Props {
+  /** The note; plain text. */
+  text: string;
+  /** Accessible name of the ⓘ button; defaults to terms.infoLabel. */
+  label?: string;
+  /** Which side the bubble is anchored to on wide screens (default: centred). */
+  align?: 'center' | 'start' | 'end';
+}
+const t = getStrings(Astro.currentLocale);
+const { text, label = t.terms.infoLabel, align = 'center' } = Astro.props;
+const id = nextId('tip');
+---
+
+<span class="tip-host infotip" data-align={align === 'center' ? undefined : align}
+  ><button type="button" class="tip-trigger" aria-label={label} aria-describedby={id}>ⓘ</button><span
+    class="tip-bubble"
+    role="tooltip"
+    id={id}>{text}</span
+  ></span
+>

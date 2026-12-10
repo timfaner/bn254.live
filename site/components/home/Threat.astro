@@ -1,0 +1,629 @@
+---
+/**
+ * Module 3 of the overview: published security estimates. The title states
+ * the drop from the latest reviewed estimate to the lowest claim since, when
+ * the findings show one (else a neutral title). The chart covers the last
+ * SITE.estimateWeeks weeks on a fixed axis around the 80-bit threshold: the
+ * reviewed estimate is a solid step line (carried in from before the window
+ * when older), every other estimate a labelled point marked * and joined by
+ * a dashed line. Hovering or focusing a point shows who, when and how it was
+ * reviewed. All estimates are in a folded table; the full log is /research/.
+ *
+ * Layout math is in site/charts/estimates.ts (tested); the plot is an SVG
+ * stretched to the box, with points and labels as HTML positioned in percent
+ * of the width and px of the height. Labels are laid out for narrow and wide
+ * plots and a container query shows the one that fits.
+ */
+import type { Finding } from '@schema/findings';
+import { estimateWindow } from '@lib/findings';
+import Unreviewed from '../Unreviewed.astro';
+import { estimateChart, type Estimate } from '../../charts/estimates';
+import { addDays } from '../../charts/scale';
+import { edgeAlign } from '../../charts/labels';
+import { getStrings } from '../../i18n';
+import { SITE, isExternal } from '../../config';
+import { date as fmtDate, dayShort } from '../../utils/format';
+import { estimateDrop } from '../../utils/home';
+
+interface Props {
+  findings: Finding[];
+  reviewed: Finding | null;
+  claimed: Finding | null;
+  today: string;
+}
+const { findings, reviewed, claimed, today } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const e = t.overview.threat;
+const ext = t.site.footer.external;
+
+const weeks = SITE.estimateWeeks;
+const win = estimateWindow(findings, SITE.curve, addDays(today, -7 * weeks + 1), today);
+const drop = estimateDrop(reviewed, claimed);
+
+/** Plot height (px) and the SVG's viewBox width. */
+const H = 240;
+const VW = 1000;
+/** Plot widths (px) each label layout is checked over; the wide one shows from a 560px chart. */
+const LAYOUTS = { narrow: [200, 1200], wide: [520, 1200] } as const;
+/** The threshold drawn as a reference line, and the axis it sits on (low, high, step). */
+const THRESHOLD = 80;
+const DOMAIN = [60, 110, 10] as const;
+const TARGET = 128;
+
+const est = (f: Finding): Estimate<Finding> => ({ date: f.date, bits: f.securityBits!, item: f });
+const chart = estimateChart(
+  {
+    from: win.from,
+    to: win.to,
+    carried: win.carried ? est(win.carried) : null,
+    reviewed: win.reviewed.map(est),
+    claims: win.claims.map(est),
+  },
+  {
+    height: H,
+    padTop: 14,
+    padBottom: 8,
+    minSpan: 20,
+    domain: DOMAIN,
+    viewWidth: VW,
+    labelHeight: 16,
+    charWidth: 7,
+    labelPad: 4,
+    radius: 5,
+    layouts: LAYOUTS,
+    // "<76*" when every claim behind the label is stated as an upper bound.
+    claimText: (bits, n, items) => (items.every((f) => f.securityBitsUpperBound) ? '<' : '') + e.claim(bits, n),
+    lineText: e.line,
+  },
+);
+const yT = chart.bitsY ? chart.bitsY(THRESHOLD) : null;
+const top = chart.ticks.at(-1)?.v ?? 0;
+
+const pct = (fx: number) => +(fx * 100).toFixed(3);
+const px = (v: number) => +v.toFixed(2);
+const tip = (f: Finding) => e.point(f.title, fmtDate(f.date, L), t.reviews[f.review].name);
+/** Where a tooltip hangs from its point, so it stays inside the plot. */
+const side = (fx: number) => (fx < 0.3 ? 'start' : fx > 0.7 ? 'end' : 'middle');
+
+// Every estimate on record, newest first.
+const all = findings.filter((f) => f.securityBits !== undefined).sort((a, b) => b.date.localeCompare(a.date));
+---
+
+<section class="threat panel" id="threat" aria-labelledby="threat-title">
+  <header class="head">
+    <p class="eyebrow">{e.eyebrow}</p>
+    <h2 id="threat-title">
+      {
+        drop && claimed ? (
+          <>
+            {e.titleStart(drop.from, drop.to)}
+            <Unreviewed title={t.terms.unreviewed(fmtDate(claimed.date, L))} />
+            {e.titleEnd(e.span(drop.days))}
+          </>
+        ) : (
+          e.titleNeutral
+        )
+      }
+    </h2>
+    <p class="sub">{e.sub}</p>
+  </header>
+
+  {
+    chart.ticks.length > 0 && (
+      <div class="te-chart">
+        <div class="te-top">
+          <span class="te-unit">{e.axis}</span>
+          {top < TARGET && <span class="fine">↑ {e.standard}</span>}
+        </div>
+        <div class="te-grid">
+          <div class="te-y" aria-hidden="true" style={`height:${H}px`}>
+            {chart.ticks.map((tk) => (
+              <span style={`top:${px(tk.y)}px`}>{tk.v}</span>
+            ))}
+          </div>
+          <div class="te-plot" style={`height:${H}px`}>
+            <svg viewBox={`0 0 ${VW} ${H}`} preserveAspectRatio="none" role="img" aria-label={e.ariaLabel(weeks)}>
+              {yT !== null && <rect class="zone" x="0" y={px(yT)} width={VW} height={px(H - yT)} />}
+              {chart.ticks.map((tk) => (
+                <line class="grid" x1="0" x2={VW} y1={px(tk.y)} y2={px(tk.y)} vector-effect="non-scaling-stroke" />
+              ))}
+              {yT !== null && (
+                <line class="threshold" x1="0" x2={VW} y1={px(yT)} y2={px(yT)} vector-effect="non-scaling-stroke" />
+              )}
+              {chart.trend && <path class="trend" d={chart.trend} vector-effect="non-scaling-stroke" />}
+              {chart.line && <path class="step" d={chart.line.path} vector-effect="non-scaling-stroke" />}
+            </svg>
+            {yT !== null && (
+              <>
+                <span class="ref ref-line" style={`top:${px(yT - 18)}px`} aria-hidden="true">
+                  {e.threshold}
+                </span>
+                <span class="ref ref-zone" style={`top:${px(H - 22)}px`} aria-hidden="true">
+                  {e.zone}
+                </span>
+              </>
+            )}
+            {chart.line && (
+              <span
+                class:list={['te-line-label', { end: chart.line.label.fx === 1 }]}
+                style={`left:calc(${pct(chart.line.label.fx)}% - ${px(-chart.line.label.dx)}px);top:${px(chart.line.label.top)}px;width:${chart.line.label.width}px`}
+                aria-hidden="true"
+              >
+                {chart.line.label.text}
+              </span>
+            )}
+            {chart.steps.map((s) => (
+              <a
+                class="te-step pt"
+                href={`/research/#${s.item.id}`}
+                style={`left:${pct(s.fx)}%;top:${px(s.y)}px`}
+                data-side={side(s.fx)}
+              >
+                <span class="sr-only">{`${e.line(s.bits)}: ${tip(s.item)}`}</span>
+                <span class="tt" aria-hidden="true">
+                  <strong>{e.line(s.bits)}</strong> {tip(s.item)}
+                </span>
+              </a>
+            ))}
+            {chart.claims.map((c) => (
+              <span class="te-dot" style={`left:${pct(c.fx)}%;top:${px(c.y)}px`} aria-hidden="true" />
+            ))}
+            {Object.entries(chart.labels).map(([layout, labels]) =>
+              labels.map((l, i) => {
+                const c = chart.claims[i]!;
+                return (
+                  <>
+                    {l.leader && (
+                      <span
+                        class={`te-leader ${layout}`}
+                        style={`left:${pct(l.fx)}%;top:${px(l.leader.top)}px;height:${px(l.leader.height)}px`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <a
+                      class={`te-label pt ${layout}`}
+                      href={`/research/#${c.items[0]!.id}`}
+                      style={`left:calc(${pct(l.fx)}% - ${px(-l.dx)}px);top:${px(l.top)}px;width:${l.width}px`}
+                      data-side={side(l.fx)}
+                    >
+                      {c.text}
+                      <span class="sr-only">{`: ${c.items.map(tip).join('; ')}`}</span>
+                      <span class="tt" aria-hidden="true">
+                        {c.items.map((f) => (
+                          <span class="tt-item">{tip(f)}</span>
+                        ))}
+                      </span>
+                    </a>
+                  </>
+                );
+              }),
+            )}
+          </div>
+          <div />
+          <div class="te-x" aria-hidden="true">
+            {chart.xTicks.map((tk, i) => (
+              <span class:list={[`al-${edgeAlign(tk.fx * 100)}`, { alt: i % 2 === 1 }]} style={`left:${pct(tk.fx)}%`}>
+                {dayShort(tk.date, L)}
+              </span>
+            ))}
+          </div>
+        </div>
+        <ul class="te-legend" aria-hidden="true">
+          {chart.line && (
+            <li>
+              <span class="key key-line" />
+              {e.legendReviewed}
+            </li>
+          )}
+          {chart.claims.length > 0 && (
+            <li>
+              <span class="key key-claim" />
+              {e.legendClaims}
+            </li>
+          )}
+        </ul>
+      </div>
+    )
+  }
+
+  <p class="fine">{e.footnote}</p>
+
+  <div class="more">
+    {
+      all.length > 0 && (
+        <details class="fold">
+          <summary>{e.table(all.length)}</summary>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{e.col.date}</th>
+                  <th scope="col" class="n">
+                    {e.col.estimate}
+                  </th>
+                  <th scope="col">{e.col.review}</th>
+                  <th scope="col">{e.col.source}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {all.map((f) => (
+                  <tr>
+                    <td class="when num">
+                      <time datetime={f.date}>{fmtDate(f.date, L)}</time>
+                    </td>
+                    <td class="n num">
+                      {f.securityBitsUpperBound && '<'}
+                      {f.securityBits}
+                      {f.review !== 'reviewed' && <Unreviewed title={t.terms.unreviewed(fmtDate(f.date, L))} />}
+                    </td>
+                    <td>{t.reviews[f.review].name}</td>
+                    <td>
+                      <a href={`/research/#${f.id}`}>{f.title}</a>
+                      {f.sources[0] && (
+                        <span class="src">
+                          {' '}
+                          <a href={f.sources[0].url} rel="noopener" class="muted">
+                            {f.sources[0].title}
+                            {isExternal(f.sources[0].url) && ` ${ext}`}
+                          </a>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )
+    }
+    <a class="research" href="/research/">{e.researchLink}</a>
+  </div>
+</section>
+
+<style>
+  .threat {
+    display: grid;
+    gap: 16px;
+  }
+  .head {
+    display: grid;
+    gap: 8px;
+  }
+  .eyebrow {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  h2 {
+    font-size: clamp(1.375rem, 2.4vw, 1.75rem);
+    font-weight: 780;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .sub {
+    max-width: 72ch;
+    color: var(--text-2);
+  }
+
+  .te-chart {
+    container: te / inline-size;
+    display: grid;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .te-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding-left: 40px;
+  }
+  .te-unit {
+    font-size: 0.6875rem;
+    color: var(--muted);
+  }
+  .te-grid {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .te-y {
+    position: relative;
+    font-size: 0.6875rem;
+    color: var(--muted);
+  }
+  .te-y span {
+    position: absolute;
+    right: 8px;
+    transform: translateY(-50%);
+  }
+  .te-plot {
+    position: relative;
+  }
+  .te-plot svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .zone {
+    fill: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+  .grid {
+    stroke: var(--line);
+  }
+  .threshold {
+    stroke: var(--accent);
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+    opacity: 0.7;
+  }
+  .ref {
+    position: absolute;
+    left: 6px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+    color: color-mix(in srgb, var(--accent) 75%, var(--muted));
+    pointer-events: none;
+  }
+  .ref-zone {
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .step {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 2.5;
+  }
+  .trend {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+    stroke-linejoin: round;
+  }
+  .te-line-label {
+    position: absolute;
+    height: 16px;
+    font-size: 0.75rem;
+    font-weight: 750;
+    line-height: 16px;
+    white-space: nowrap;
+    color: var(--text);
+  }
+  .te-line-label.end {
+    text-align: right;
+  }
+  .te-step {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    background: var(--text);
+    border: 2px solid var(--surface);
+  }
+  .te-dot {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--surface);
+  }
+  .te-leader {
+    position: absolute;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--muted);
+  }
+  .te-label {
+    position: absolute;
+    height: 16px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    background: var(--surface);
+    border-radius: 3px;
+    text-decoration: none;
+  }
+  .pt:hover,
+  .pt:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+    z-index: 5;
+  }
+  /* Who, when, review status: on hover and keyboard focus. */
+  .tt {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    z-index: 20;
+    width: max-content;
+    max-width: min(20rem, 70vw);
+    padding: 7px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text-2);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+    font-size: 0.8125rem;
+    font-weight: 450;
+    line-height: 1.4;
+    text-align: left;
+    white-space: normal;
+    transform: translateX(-50%);
+  }
+  .tt strong {
+    color: var(--text);
+  }
+  .tt-item {
+    display: block;
+  }
+  .tt-item + .tt-item {
+    margin-top: 4px;
+  }
+  .pt[data-side='start'] .tt {
+    left: -6px;
+    transform: none;
+  }
+  .pt[data-side='end'] .tt {
+    left: auto;
+    right: -6px;
+    transform: none;
+  }
+  .pt:hover .tt,
+  .pt:focus-visible .tt {
+    display: block;
+  }
+  @media (max-width: 600px) {
+    .pt .tt,
+    .pt[data-side] .tt {
+      position: fixed;
+      top: auto;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      width: auto;
+      max-width: none;
+      transform: none;
+    }
+  }
+  .te-label.wide,
+  .te-leader.wide {
+    display: none;
+  }
+  .te-x {
+    position: relative;
+    height: 22px;
+    font-size: 0.6875rem;
+    color: var(--muted);
+    border-top: 1px solid var(--line-strong);
+  }
+  .te-x span {
+    position: absolute;
+    top: 5px;
+    white-space: nowrap;
+  }
+  .te-x .alt {
+    display: none;
+  }
+  .al-middle {
+    transform: translateX(-50%);
+  }
+  .al-end {
+    transform: translateX(-100%);
+  }
+  @container te (min-width: 560px) {
+    .te-label.narrow,
+    .te-leader.narrow {
+      display: none;
+    }
+    .te-label.wide,
+    .te-leader.wide {
+      display: block;
+    }
+    .te-x .alt {
+      display: inline;
+    }
+  }
+  .te-legend {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0 0 0 40px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    font-size: 0.8125rem;
+    color: var(--text-2);
+  }
+  .te-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .key {
+    display: inline-block;
+    width: 22px;
+    height: 0;
+  }
+  .key-line {
+    border-top: 2.5px solid var(--text);
+  }
+  .key-claim {
+    border-top: 1.5px dashed var(--accent);
+  }
+
+  .more {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+  }
+  .fold {
+    width: 100%;
+    font-size: 0.875rem;
+  }
+  .fold summary {
+    cursor: pointer;
+    color: var(--text-2);
+    font-weight: 600;
+    list-style: none;
+  }
+  .fold summary::-webkit-details-marker {
+    display: none;
+  }
+  .fold summary::before {
+    content: '▸ ';
+    color: var(--muted);
+  }
+  .fold[open] summary::before {
+    content: '▾ ';
+  }
+  .scroll {
+    overflow-x: auto;
+    margin-top: 10px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    padding: 6px 12px 6px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: baseline;
+  }
+  thead th {
+    font-weight: 650;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .when {
+    white-space: nowrap;
+    color: var(--muted);
+  }
+  .n {
+    text-align: right;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .src {
+    font-size: 0.8125rem;
+  }
+  .research {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+</style>

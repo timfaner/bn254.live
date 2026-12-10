@@ -3,11 +3,13 @@
  * One node of the reliance tree (RelianceTree.astro), recursively. Nodes
  * with children are <details> (the top levels open), so the tree folds
  * without JS. A verifier or shared component already drawn in full elsewhere
- * appears as a link to that node.
+ * appears as a link to that node. Verifiers carry their risk level (RiskTag):
+ * their impact when counted, else Non-TVL dependency.
  */
 import type { TreeNode } from '@lib/aggregate';
 import { NO_SETUP } from '@lib/aggregate';
-import ImpactMark from './ImpactMark.astro';
+import RiskTag from './RiskTag.astro';
+import { rowLevel } from '@lib/stack';
 import UsageIcon from './UsageIcon.astro';
 import ProjectIcon from './ProjectIcon.astro';
 import { getStrings } from '../i18n';
@@ -90,7 +92,7 @@ const usd = beneath ? (node.usd === null ? DASH : tr.builtOn(value)) : value;
         )}
         {row && (
           <>
-            <ImpactMark impact={row.impact} />
+            <RiskTag level={rowLevel(row)} size="sm" describe={false} />
             <ProjectIcon id={row.project.id} name={row.project.name} size={20} />
             <a class="name" href={`/projects/${row.project.id}/#${row.verifier.id}`}>
               {row.project.name}
@@ -119,7 +121,7 @@ const usd = beneath ? (node.usd === null ? DASH : tr.builtOn(value)) : value;
   ) : row ? (
     <div class="node leaf" id={anchor}>
       <span class="lead" aria-hidden="true" />
-      <ImpactMark impact={row.impact} />
+      <RiskTag level={rowLevel(row)} size="sm" describe={false} />
       <ProjectIcon id={row.project.id} name={row.project.name} size={20} />
       <a class="name" href={`/projects/${row.project.id}/#${row.verifier.id}`}>
         {row.project.name}
@@ -254,6 +256,10 @@ const usd = beneath ? (node.usd === null ? DASH : tr.builtOn(value)) : value;
     .kids {
       margin-left: 6px;
       padding-left: 6px;
+    }
+    /* The use is on the verifier's own page; keep the narrow tree to level, name and value. */
+    .use {
+      display: none;
     }
     .usd,
     .see {

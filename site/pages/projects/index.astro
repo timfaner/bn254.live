@@ -1,71 +1,247 @@
 ---
 /**
- * Every verifier: the summaries first (how the total splits by use and
- * impact, and migration progress), then the full sortable table of counted
- * verifiers, then the verifiers that are listed but not counted (in the same
- * rows, without controls).
+ * Every project, in three groups reached from a sticky in-page nav:
+ *  - #apps: one row per app (ProjectList), filterable and sortable; the
+ *    filters live in the query string (?level=, ?immutable=1, ?stage=,
+ *    ?category=, ?sort=; see site/scripts/project-filters.ts);
+ *  - #verifiers: the verifiers holding value (VerifierTable with controls),
+ *    then the non-TVL dependencies (#uncounted);
+ *  - #analysis: the total over time (#trend), use × risk (#matrix) and
+ *    migration progress (#migration), with the team call-to-action.
+ * Without JS every section is complete; scripts only add filters and
+ * highlight the current group in the nav.
  */
 import Base from '../../layouts/Base.astro';
-import Banner from '../../components/Banner.astro';
+import Figure from '../../components/Figure.astro';
+import AreaChart from '../../components/charts/AreaChart.astro';
+import InfoTip from '../../components/InfoTip.astro';
+import ImpactUsageMatrix from '../../components/ImpactUsageMatrix.astro';
 import MigrationSummary from '../../components/MigrationSummary.astro';
 import VerifierTable from '../../components/VerifierTable.astro';
-import ImpactUsageMatrix from '../../components/ImpactUsageMatrix.astro';
-import { getData } from '../../utils/data';
+import ProjectList from '../../components/projects/ProjectList.astro';
+import SubmitUpdate from '../../components/projects/SubmitUpdate.astro';
+import { COUNTED_IMPACTS, projectSummaries } from '@lib/aggregate';
+import { getData, notesFor } from '../../utils/data';
+import { chartMarkers } from '../../utils/markers';
+import { SITE } from '../../config';
 import { getStrings } from '../../i18n';
+import { date, dayShort, usdCompact } from '../../utils/format';
 
 const t = getStrings(Astro.currentLocale);
-const { dashboard: d, banner, links } = getData();
+const L = t.locale;
+const ps = t.projects;
+const { dashboard: d, links, findings, points } = getData();
+const list = projectSummaries(d);
+
+// The total over time, split by exposure (counted impacts).
+const notes = notesFor();
+const markers = chartMarkers(findings, notes);
+const inRange = (day: string) => points.length > 0 && day >= points[0]!.date && day <= points.at(-1)!.date;
+const layers = COUNTED_IMPACTS.map((impact) => {
+  const rows = d.counted.filter((r) => r.exposed && r.impact === impact);
+  return {
+    label: t.risk[impact].name,
+    tone: impact,
+    impact,
+    // Its $0 every day means "not tracked", not "nothing there".
+    untracked:
+      rows.length > 0 && rows.every((r) => r.status === 'untracked') && points.every((p) => p.impacts[impact] === 0),
+  };
+});
+const series = points.map((p) => ({ date: p.date, values: COUNTED_IMPACTS.map((impact) => p.impacts[impact]) }));
+const first = points[0];
+const last = points.at(-1);
+const trendTitle =
+  first && last && points.length > 1
+    ? ps.trend.titleChange(
+        usdCompact(first.total, L),
+        // Without the year only when both ends fall in the same one.
+        first.date.slice(0, 4) === last.date.slice(0, 4) ? dayShort(first.date, L) : date(first.date, L),
+        usdCompact(last.total, L),
+      )
+    : ps.trend.title;
+const trendCaption = [
+  first && last
+    ? points.length === 1
+      ? ps.trend.single(date(first.date, L), usdCompact(first.total, L))
+      : ps.trend.caption(date(first.date, L), date(last.date, L))
+    : null,
+  points.length > 0 && ps.trend.priceCaveat,
+  points.some((p) => p.stale > 0) && t.chart.staleDays(points.reduce((n, p) => n + p.stale, 0)),
+  ...(points.length > 1 ? notes.filter((n) => inRange(n.date)).map((n) => t.chart.noteLine(date(n.date, L), n.text)) : []),
+];
 ---
 
 <Base title={t.table.pageTitle} description={t.table.metaDescription}>
-  <Banner slot="banner" finding={banner} exposedLink={false} />
   <div class="wrap page-head">
     <h1>{t.table.title}</h1>
+    <p>
+      {ps.leadCount(list.length, d.rows.length)}<InfoTip text={t.terms.verifierTip} />. {ps.leadRest}
+    </p>
   </div>
 
-  {
-    d.rows.length > 0 && (
-      <section class="wrap" id="matrix" aria-labelledby="matrix-title">
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 id="matrix-title">{t.matrix.title}</h2>
-              <p class="panel-lead">{t.matrix.lead}</p>
-            </div>
-          </div>
-          <ImpactUsageMatrix dashboard={d} />
-        </div>
-      </section>
-    )
-  }
-
-  <MigrationSummary migration={d.migration} rows={d.counted} />
-
-  <section class="section wrap" id="verifiers" aria-labelledby="verifiers-title">
-    <div class="section-head">
-      <h2 id="verifiers-title">{t.table.verifiersTitle}</h2>
-      <p>{t.table.intro}</p>
+  <nav class="subnav" aria-label={ps.nav.label} data-subnav>
+    <div class="wrap subnav-inner">
+      <a href="#apps">{ps.nav.apps}</a>
+      <a href="#verifiers">{ps.nav.verifiers}</a>
+      <a href="#analysis">{ps.nav.analysis}</a>
     </div>
-    <VerifierTable rows={d.counted} links={links} total={d.headline.usd} caption={t.table.caption} />
+  </nav>
+
+  <section class="wrap group" id="apps" aria-labelledby="apps-title" data-group>
+    <h2 id="apps-title" class="group-title">{ps.appsTitle}</h2>
+    <ProjectList list={list} />
   </section>
 
-  <section class="section wrap" id="uncounted" aria-labelledby="uncounted-title">
-    <div class="section-head">
-      <h2 id="uncounted-title">{t.uncounted.title}</h2>
-      <p>{t.uncounted.intro}</p>
-    </div>
+  <div class="group" id="verifiers" data-group>
+    <section class="wrap sub" aria-labelledby="counted-title">
+      <div class="section-head">
+        <h2 id="counted-title">{ps.countedTitle}</h2>
+        <p>{ps.countedIntro}</p>
+      </div>
+      <VerifierTable rows={d.counted} links={links} total={d.headline.usd} caption={ps.countedCaption} />
+    </section>
+
+    <section class="wrap sub" id="uncounted" aria-labelledby="uncounted-title">
+      <div class="section-head">
+        <h2 id="uncounted-title">{t.uncounted.title}</h2>
+        <p>{t.uncounted.intro}</p>
+      </div>
+      {
+        d.uncounted.length === 0 ? (
+          <p class="muted">{t.uncounted.empty}</p>
+        ) : (
+          <VerifierTable
+            rows={d.uncounted}
+            links={links}
+            total={d.headline.usd}
+            caption={ps.nonTvlCaption}
+            controls={false}
+          />
+        )
+      }
+    </section>
+  </div>
+
+  <div class="group" id="analysis" data-group>
+    <section class="wrap sub" id="trend" aria-labelledby="fig-trend-title">
+      <div class="panel">
+        <Figure id="fig-trend" level={2} title={trendTitle} caption={trendCaption} method="/methodology/#charts">
+          <AreaChart
+            id="trend-chart"
+            points={series}
+            layers={layers}
+            markers={markers}
+            ranges={SITE.chartRanges}
+            ariaLabel={ps.trend.title}
+          />
+        </Figure>
+      </div>
+    </section>
+
     {
-      d.uncounted.length === 0 ? (
-        <p class="muted">{t.uncounted.empty}</p>
-      ) : (
-        <VerifierTable
-          rows={d.uncounted}
-          links={links}
-          total={d.headline.usd}
-          caption={t.table.uncountedCaption}
-          controls={false}
-        />
+      d.rows.length > 0 && (
+        <section class="wrap sub" id="matrix" aria-labelledby="matrix-title">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 id="matrix-title">{t.matrix.title}</h2>
+                <p class="panel-lead">{t.matrix.lead}</p>
+              </div>
+            </div>
+            <ImpactUsageMatrix dashboard={d} />
+          </div>
+        </section>
       )
     }
-  </section>
+
+    <MigrationSummary migration={d.migration} rows={d.counted}>
+      <SubmitUpdate slot="action" />
+    </MigrationSummary>
+  </div>
 </Base>
+
+<script>
+  // Mark the group under the sub-nav as current.
+  const nav = document.querySelector<HTMLElement>('[data-subnav]');
+  const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')];
+  if (nav && groups.length > 0) {
+    const links = [...nav.querySelectorAll<HTMLAnchorElement>('a')];
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const edge = nav.getBoundingClientRect().bottom + 8;
+      let current = groups[0]!;
+      for (const g of groups) if (g.getBoundingClientRect().top <= edge) current = g;
+      for (const a of links) {
+        if (a.hash === `#${current.id}`) a.setAttribute('aria-current', 'true');
+        else a.removeAttribute('aria-current');
+      }
+    };
+    const queue = () => {
+      if (!queued) requestAnimationFrame(update);
+      queued = true;
+    };
+    addEventListener('scroll', queue, { passive: true });
+    addEventListener('resize', queue);
+    update();
+  }
+</script>
+
+<style>
+  .page-head p :global(.infotip) {
+    vertical-align: baseline;
+  }
+  .subnav {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--line);
+  }
+  .subnav-inner {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  .subnav a {
+    padding: 10px 12px;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-2);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .subnav a:first-child {
+    margin-left: -12px;
+  }
+  .subnav a:hover {
+    color: var(--text);
+  }
+  .subnav a[aria-current='true'] {
+    color: var(--text);
+    border-bottom-color: var(--text);
+  }
+  .group,
+  .sub,
+  .group :global(section[id]) {
+    scroll-margin-top: 56px;
+  }
+  #apps {
+    padding-top: clamp(24px, 4vw, 36px);
+  }
+  .group-title {
+    font-size: clamp(1.4rem, 2.2vw, 1.75rem);
+    font-weight: 750;
+    margin-bottom: 16px;
+  }
+  .sub {
+    padding-top: clamp(40px, 6vw, 64px);
+  }
+  #analysis .sub + .sub {
+    padding-top: clamp(16px, 2.4vw, 28px);
+  }
+</style>

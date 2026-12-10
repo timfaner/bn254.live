@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bars } from './bars';
 import { boxAt, boxesOverlap, placeLabels, type Box, type PlacedLabel } from './labels';
-import { bitTicks, estimateChart, mergeClaims, type EstimateChartOptions, type EstimateWindowInput } from './estimates';
+import { bitTicks, domainTicks, estimateChart, mergeClaims, type EstimateChartOptions, type EstimateWindowInput } from './estimates';
 
 // ------------------------------------------------------------------- bars
 
@@ -183,6 +183,26 @@ test('bit ticks enclose every value, at least the minimum span', () => {
   const one = bitTicks([100], 20);
   assert.ok(one[0]! <= 90 && one.at(-1)! >= 110);
   assert.deepEqual(bitTicks([], 20), []);
+});
+
+test('domain ticks: a fixed axis, widened by whole steps to enclose every value', () => {
+  assert.deepEqual(domainTicks([68, 100], [60, 110, 10]), [60, 70, 80, 90, 100, 110]);
+  // A value within 2 bits of an end, or past it, adds a step on that side.
+  assert.deepEqual(domainTicks([59, 109], [60, 110, 10]), [50, 60, 70, 80, 90, 100, 110, 120]);
+  assert.deepEqual(domainTicks([128], [60, 110, 10]).at(-1), 130);
+  assert.deepEqual(domainTicks([], [60, 110, 10]), [60, 70, 80, 90, 100, 110]);
+});
+
+test('estimate chart: a fixed domain sets the axis and places reference values on it', () => {
+  const c = estimateChart(december, { ...CHART, domain: [60, 110, 10] });
+  assert.deepEqual(
+    c.ticks.map((t) => t.v),
+    [60, 70, 80, 90, 100, 110],
+  );
+  const y80 = c.bitsY!(80);
+  assert.equal(y80, c.ticks.find((t) => t.v === 80)!.y);
+  assert.ok(c.claims.at(-1)!.y > y80, '68 sits below the 80-bit line');
+  assert.equal(estimateChart({ from: '2026-11-05', to: '2026-12-09', carried: null, reviewed: [], claims: [] }, { ...CHART, domain: [60, 110, 10] }).bitsY, null);
 });
 
 test('estimate chart: the reviewed line runs from the left edge and ends at the reviewed value', () => {

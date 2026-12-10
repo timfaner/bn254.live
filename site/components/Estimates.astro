@@ -2,10 +2,12 @@
 /**
  * The security estimates, never one unreviewed number alone: the latest
  * reviewed figure and the lowest claim made since, side by side, each with
- * who made it (the finding's title), when, and its review status.
+ * who made it (the finding's title), when, its method and its review status.
+ * A figure that is not peer reviewed carries the `*` (Unreviewed.astro).
  */
 import type { Finding } from '@schema/findings';
 import ReviewBadge from './ReviewBadge.astro';
+import Unreviewed from './Unreviewed.astro';
 import { getStrings } from '../i18n';
 import { date } from '../utils/format';
 
@@ -20,10 +22,10 @@ const { reviewed, claimed, compact = false, heading = false } = Astro.props;
 const Head = heading ? 'h3' : 'p';
 const t = getStrings(Astro.currentLocale);
 const L = t.locale;
-const o = t.overview;
+const o = t.research.estimates;
 const items = [
-  reviewed && { label: o.estimateReviewed, f: reviewed },
-  claimed && { label: o.estimateClaimed(reviewed !== null), f: claimed },
+  reviewed && { label: o.reviewed, f: reviewed },
+  claimed && { label: o.claimed(reviewed !== null), f: claimed },
 ].filter((x): x is { label: string; f: Finding } => Boolean(x));
 
 // How much less work the lowest claim means than the reviewed estimate.
@@ -46,19 +48,24 @@ const gap =
 {
   items.length > 0 && (
     <div class:list={['est', { compact }]}>
-      <Head class="head">{o.estimatesLabel}</Head>
+      <Head class="head">{o.label}</Head>
       <ul>
         {items.map(({ label, f }) => (
           <li>
             <span class="label">{label}</span>
-            <span class="value num">{o.estimateValue(f.securityBits!)}</span>
+            <span class="value num"
+              >{f.securityBitsUpperBound ? o.below(f.securityBits!) : o.value(f.securityBits!)}{
+                f.review !== 'reviewed' && <Unreviewed title={t.terms.unreviewed(date(f.date, L))} />
+              }</span
+            >
             <ReviewBadge review={f.review} />
             <a class="who" href={`/research/#${f.id}`}>
               {f.title}
             </a>
-            <time class="when" datetime={f.date}>
-              {date(f.date, L)}
-            </time>
+            <span class="when">
+              <time datetime={f.date}>{date(f.date, L)}</time>
+              {f.attack && <span class="attack"> · {f.attack}</span>}
+            </span>
             {f.inPractice && (
               <p class="practice">
                 <strong>{o.inPractice}</strong>{' '}
@@ -68,14 +75,14 @@ const gap =
           </li>
         ))}
       </ul>
-      <p class="note">{o.estimatesNote}</p>
+      <p class="note fine">{o.note}</p>
       <div class="bits">
         <p class="bits-title">{o.bits.title}</p>
         <p>
           {o.bits.scale}{' '}
           {gap && <strong>{gap}</strong>}
         </p>
-        <p>{o.bits.caveat}</p>
+        <p>{o.bits.caveat}{' '}<a href="/methodology/#research">{o.bits.moreLink}</a></p>
       </div>
     </div>
   )
@@ -135,8 +142,6 @@ const gap =
     font-variant-numeric: tabular-nums;
   }
   .note {
-    font-size: 0.8125rem;
-    color: var(--muted);
     max-width: 80ch;
   }
   .practice {

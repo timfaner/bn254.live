@@ -18,6 +18,8 @@ import {
   groupByTrustedSetup,
   lastSnapshotPerDay,
   migrationSummary,
+  projectSummaries,
+  riskCounts,
   verifierLinks,
   verifierSeries,
   type TreeNode,
@@ -680,4 +682,97 @@ test('tree: empty registry', () => {
   assert.deepEqual(tree.children, []);
   assert.equal(tree.usd, null);
   assert.equal(tree.count, 0);
+});
+
+// ---------------------------------------------------------- project rollup
+
+test('projects: level is the worst counted impact; no counted row is non-tvl', () => {
+  const d = buildDashboard(registry, fullSnapshot);
+  const list = projectSummaries(d);
+  assert.deepEqual(
+    list.map((p) => [p.project.id, p.level]),
+    [
+      ['mixer', 'direct'],
+      ['rollup', 'guarded'],
+      ['solo', 'guarded'],
+      // Directly affected, but its loss is identity: nothing counted.
+      ['people', 'non-tvl'],
+    ],
+  );
+  const rollup = list.find((p) => p.project.id === 'rollup')!;
+  // Rows on other curves are left out; uncounted rows stay listed.
+  assert.deepEqual(
+    rollup.rows.map((r) => r.verifier.id),
+    ['verifier', 'bridge-sigs', 'precompile'],
+  );
+  assert.deepEqual(rollup.usages, ['rollup-state-proof', 'bls-signature', 'indirect']);
+  assert.equal(rollup.category, 'other');
+  assert.equal(rollup.countedCount, 2);
+});
+
+test('projects: a direct row anywhere makes the project direct, even beside guarded ones', () => {
+  const reg = [project('mixed', [ver('a', { impact: 'guarded' }), ver('b', { impact: 'direct' })])];
+  const [p] = projectSummaries(buildDashboard(reg, snapshot({ 'mixed/a': 5, 'mixed/b': 1 })));
+  assert.equal(p!.level, 'direct');
+  assert.equal(p!.usd, 6);
+});
+
+test('projects: USD sums exposed rows only, null without a reading, and adds up to the headline', () => {
+  const d = buildDashboard(registry, fullSnapshot);
+  const list = projectSummaries(d);
+  const usd = Object.fromEntries(list.map((p) => [p.project.id, p.usd]));
+  // rollup: completed migration (300) left out, stale bridge-sigs (100) in.
+  assert.deepEqual(usd, { mixer: 400, rollup: 100, solo: null, people: null });
+  assert.equal(list.find((p) => p.project.id === 'rollup')!.stale, 1);
+  assert.equal(list.find((p) => p.project.id === 'solo')!.missing, 1);
+  assert.equal(
+    list.reduce((s, p) => s + (p.usd ?? 0), 0),
+    d.headline.usd,
+  );
+  assert.ok(projectSummaries(buildDashboard(registry, null)).every((p) => p.usd === null));
+});
+
+test('projects: sort by level, then USD descending with null last, then name', () => {
+  const reg = [
+    project('b', [ver('x', { impact: 'guarded' })], 'Beta'),
+    project('a', [ver('x', { impact: 'guarded' })], 'Alpha'),
+    project('c', [ver('x', { impact: 'guarded' })], 'Gamma'),
+    project('d', [ver('x', { impact: 'direct' })], 'Delta'),
+    project('e', [ver('x', { impact: 'unaffected', usage: 'indirect', exposure: { source: 'none' } })], 'Eps'),
+  ];
+  const list = projectSummaries(buildDashboard(reg, snapshot({ 'c/x': 10, 'd/x': 1 })));
+  assert.deepEqual(
+    list.map((p) => p.project.id),
+    ['d', 'c', 'a', 'b', 'e'],
+  );
+});
+
+test('projects: immutable overlay and the least advanced known stage', () => {
+  const reg = [
+    project('p', [
+      ver('old', { upgradeability: 'immutable', migration: { stage: 'acknowledged', updatedAt: '2026-12-09' } }),
+      ver('new', { migration: { stage: 'testnet', updatedAt: '2026-12-09' } }),
+      ver('unk', { migration: { stage: 'unknown', updatedAt: '2026-12-09' } }),
+      // Uncounted rows do not set the stage when counted ones exist.
+      ver('id', { loss: identityLoss, migration: { stage: 'no-response', updatedAt: '2026-12-09' } }),
+    ]),
+    project('q', [ver('u', { migration: { stage: 'unknown', updatedAt: '2026-12-09' } })]),
+    project('r', [ver('i', { loss: identityLoss, upgradeability: 'immutable', migration: { stage: 'audited', updatedAt: '2026-12-09' } })]),
+  ];
+  const list = projectSummaries(buildDashboard(reg, null));
+  const by = Object.fromEntries(list.map((p) => [p.project.id, p]));
+  assert.equal(by.p!.stageIndex, 1);
+  assert.equal(by.p!.immutable, true);
+  assert.equal(by.p!.immutableCount, 1);
+  assert.equal(by.q!.stageIndex, -1);
+  // No counted row: stage from all rows; an immutable uncounted row is no overlay.
+  assert.equal(by.r!.level, 'non-tvl');
+  assert.equal(by.r!.stageIndex, 4);
+  assert.equal(by.r!.immutable, false);
+});
+
+test('risk counts: projects per level, immutable overlapping', () => {
+  const counts = riskCounts(projectSummaries(buildDashboard(registry, fullSnapshot)));
+  assert.deepEqual(counts, { direct: 1, guarded: 2, 'non-tvl': 1, immutable: 1 });
+  assert.deepEqual(riskCounts([]), { direct: 0, guarded: 0, 'non-tvl': 0, immutable: 0 });
 });

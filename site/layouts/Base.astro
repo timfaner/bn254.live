@@ -2,7 +2,9 @@
 import '../styles/global.css';
 import Mark from '../components/Mark.astro';
 import { getStrings } from '../i18n';
-import { SITE } from '../config';
+import { SITE, isExternal, submitUpdateUrl } from '../config';
+import { getData } from '../utils/data';
+import { dateTimeUtc, dayTimeUtc } from '../utils/format';
 
 interface Props {
   title: string;
@@ -22,6 +24,13 @@ const nav = [
   { href: '/methodology/', label: t.site.nav.methodology },
 ];
 const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+
+// Update stamp: when the latest snapshot was taken. The overdue dot is added
+// client-side, since a static page cannot know how old it is when read.
+const takenAt = getData().dashboard.takenAt;
+const sync = t.site.sync;
+const f = t.site.footer;
+const updateHref = submitUpdateUrl();
 
 // Inline SVG favicon (same mark as the header). No external request.
 const favicon =
@@ -94,27 +103,89 @@ const csp =
             }
           </ul>
         </nav>
+        <p class="stamp">
+          {
+            takenAt ? (
+              <span
+                class="stamp-host"
+                data-stamp
+                data-taken={takenAt}
+                data-overdue-after={SITE.overdueAfterHours}
+                data-template={sync.overdue(SITE.refreshHours)}
+              >
+                <span class="dot" data-dot hidden aria-hidden="true" />
+                <time datetime={takenAt} title={dateTimeUtc(takenAt, t.locale, t.time.utc)}>
+                  {sync.synced(dayTimeUtc(takenAt, t.locale, t.time.utc))}
+                </time>
+                <span class="stamp-tip" role="tooltip" data-tip hidden />
+              </span>
+            ) : (
+              <span>{sync.never}</span>
+            )
+          }
+        </p>
       </div>
     </header>
-
-    <slot name="banner" />
 
     <main id="main" tabindex="-1">
       <slot />
     </main>
 
-    <footer class="site-footer">
+    <footer class="site-footer" aria-label={f.label}>
       <div class="wrap foot">
-        <p>{t.site.footer.sources(SITE.refreshHours)}</p>
-        <p>{t.site.footer.notAdvice}</p>
-        <p>
-          {t.site.footer.contribute}{' '}
-          <a href="/methodology/#contribute">{t.site.footer.contributeLink}</a>
-        </p>
+        <section class="col" aria-labelledby="foot-disclaimer">
+          <h2 id="foot-disclaimer">{f.disclaimerTitle}</h2>
+          {f.disclaimer.map((line) => <p class="fine">{line}</p>)}
+        </section>
+        <section class="col" aria-labelledby="foot-sources">
+          <h2 id="foot-sources">{f.sourcesTitle}</h2>
+          <p class="fine">{f.sources(SITE.refreshHours)}</p>
+          <p class="fine"><a href="/methodology/">{f.methodologyLink}</a></p>
+        </section>
+        <section class="col" aria-labelledby="foot-contribute">
+          <h2 id="foot-contribute">{f.contributeTitle}</h2>
+          <p class="fine">
+            {f.teamQuestion}{' '}
+            {
+              isExternal(updateHref) ? (
+                <a href={updateHref} rel="noopener noreferrer">
+                  {f.submitUpdate} <span aria-hidden="true">{f.external}</span>
+                </a>
+              ) : (
+                <a href={updateHref}>{f.submitUpdate}</a>
+              )
+            }
+          </p>
+          <p class="fine"><a href="/methodology/#contribute">{f.corrections}</a></p>
+        </section>
       </div>
     </footer>
   </body>
 </html>
+
+<script>
+  // Header stamp: an amber dot and an explanation, only when the latest
+  // update is older than SITE.overdueAfterHours. Nothing changes otherwise.
+  function checkStamp() {
+    const host = document.querySelector<HTMLElement>('[data-stamp]');
+    if (!host) return;
+    const age = Date.now() - Date.parse(host.dataset.taken ?? '');
+    const limit = Number(host.dataset.overdueAfter) * 3_600_000;
+    const dot = host.querySelector<HTMLElement>('[data-dot]');
+    const tip = host.querySelector<HTMLElement>('[data-tip]');
+    if (!dot || !tip || Number.isNaN(age) || !(age > limit)) return;
+    const hours = Math.floor(age / 3_600_000);
+    tip.textContent = (host.dataset.template ?? '').replace('{hours}', String(hours));
+    tip.id = 'stamp-tip';
+    dot.hidden = false;
+    tip.hidden = false;
+    host.classList.add('overdue');
+    host.tabIndex = 0;
+    host.setAttribute('aria-describedby', tip.id);
+  }
+  checkStamp();
+  setInterval(checkStamp, 600_000);
+</script>
 
 <style>
   .skip {
@@ -139,7 +210,6 @@ const csp =
   .bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px 24px;
     min-height: 56px;
   }
@@ -161,6 +231,7 @@ const csp =
   }
   nav {
     min-width: 0;
+    margin-left: auto;
   }
   nav ul {
     display: flex;
@@ -188,6 +259,53 @@ const csp =
     border-bottom-color: var(--accent);
   }
 
+  /* The update stamp: the quietest thing in the header. */
+  .stamp {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    color: var(--fine);
+    white-space: nowrap;
+  }
+  .stamp-host {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .stamp-host.overdue {
+    cursor: help;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--stale);
+  }
+  .stamp-tip {
+    display: none !important;
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 8px);
+    right: 0;
+    width: max-content;
+    max-width: min(18rem, calc(100vw - 32px));
+    padding: 7px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+    color: var(--text-2);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    white-space: normal;
+  }
+  .overdue:hover .stamp-tip,
+  .overdue:focus .stamp-tip {
+    display: block !important;
+  }
+
   main:focus {
     outline: none;
   }
@@ -196,13 +314,26 @@ const csp =
     margin-top: clamp(48px, 8vw, 96px);
     border-top: 1px solid var(--line);
     background: var(--surface);
-    font-size: 0.875rem;
     color: var(--muted);
   }
   .foot {
     display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 24px clamp(24px, 4vw, 56px);
+    padding-block: 32px 44px;
+  }
+  .col {
+    display: grid;
+    align-content: start;
     gap: 6px;
-    padding-block: 28px 40px;
+  }
+  .col h2 {
+    margin-bottom: 4px;
+    font-size: 0.75rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
 
   /* Below about 860px the sections move under the brand and wrap. */
@@ -216,8 +347,18 @@ const csp =
       flex-wrap: wrap;
       column-gap: 14px;
     }
+    nav {
+      margin-left: 0;
+    }
     nav a {
       padding: 8px 0 7px;
+    }
+    .stamp {
+      padding-bottom: 8px;
+    }
+    .stamp-tip {
+      right: auto;
+      left: 0;
     }
   }
 </style>

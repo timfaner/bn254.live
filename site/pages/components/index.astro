@@ -1,206 +1,301 @@
 ---
 /**
- * Everything several projects build on. First the reliance tree (#setups):
- * BN254 -> trusted setup -> shared components -> verifiers. Then every shared
- * component, grouped by kind: what it is in one line, how many projects rely
- * on it and their combined value (each verifier counted once, already in the
- * total under those projects). A component has no impact of its own.
- * /setups redirects to #setups (astro.config.mjs).
+ * The shared stack: the building blocks several projects share, and which
+ * projects share each one. Four groupings, each card listing its projects
+ * with their risk level and value over the verifiers concerned (lib/stack.ts):
+ *   #components     shared components (registry/components), by kind
+ *   #setups         trusted setups, then the reliance tree
+ *                   (BN254 -> setup -> components -> verifiers);
+ *                   /setups redirects here (astro.config.mjs)
+ *   #proof-systems  the scheme each verifier checks (Verifier.proofSystem)
+ *   #where          where verification runs (Verifier.location; contracts' chains)
+ * A component or group has no value of its own: its figure follows the
+ * headline rules over its verifiers, each counted once, already in the total.
  */
 import Base from '../../layouts/Base.astro';
-import Banner from '../../components/Banner.astro';
-import ProjectIcon from '../../components/ProjectIcon.astro';
 import RelianceTree from '../../components/RelianceTree.astro';
+import StackCard from '../../components/docs/StackCard.astro';
+import AppList from '../../components/docs/AppList.astro';
 import { componentGroups } from '@lib/aggregate';
+import { byLocation, byProofSystem, chainCounts, stackGroup } from '@lib/stack';
 import { getData } from '../../utils/data';
 import { getStrings } from '../../i18n';
-import { DASH, firstSentence, usdCompact, usdFull } from '../../utils/format';
+import { firstSentence } from '../../utils/format';
+import { chainName, proofSystemName, setupName } from '../../utils/names';
 
 const t = getStrings(Astro.currentLocale);
-const L = t.locale;
 const c = t.components;
 const tr = t.setups;
-const { dashboard: d, banner } = getData();
-const groups = componentGroups(d.components);
+const { dashboard: d } = getData();
+
+const kinds = componentGroups(d.components).map((g) => ({
+  kind: g.kind,
+  cards: g.summaries.map((s) => ({ s, group: stackGroup(s.component.id, s.users) })),
+}));
+const setups = d.trustedSetups.map((g) => ({ g, group: stackGroup(g.id, g.rows) }));
+const sharedSetups = setups.filter((x) => x.g.shared);
+const ownSetups = setups.filter((x) => !x.g.shared);
+const proofs = byProofSystem(d.rows);
+const where = byLocation(d.rows);
+
+const nav = [
+  { id: 'components', label: c.nav.components, n: d.components.length },
+  { id: 'setups', label: c.nav.setups, n: setups.length },
+  { id: 'proof-systems', label: c.nav.proofSystems, n: proofs.length },
+  { id: 'where', label: c.nav.where, n: where.length },
+];
+/** The ⓘ on "verifiers" goes on the first card that has any. */
+const firstWithRows = kinds.flatMap((k) => k.cards).find((x) => x.group.rows.length > 0)?.s.component.id;
 ---
 
 <Base title={c.pageTitle} description={c.metaDescription}>
-  <Banner slot="banner" finding={banner} />
   <div class="wrap page-head">
     <h1>{c.title}</h1>
     <p>{c.intro}</p>
+    <p>{c.intro2}</p>
+    <nav class="jump" aria-label={c.jump}>
+      <ul>
+        {
+          nav.map((n) => (
+            <li>
+              <a href={`#${n.id}`}>
+                {n.label} <span class="num">{n.n}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
   </div>
 
-  <div class="wrap groups">
-    <section class="panel" id="setups" aria-labelledby="setups-title">
-      <div class="panel-head">
-        <div>
-          <h2 id="setups-title">{tr.title}</h2>
-          <p class="panel-lead">{tr.intro}</p>
-        </div>
+  <div class="wrap sections">
+    <section id="components" class="block" aria-labelledby="components-title">
+      <div class="section-head">
+        <h2 id="components-title">{c.sections.components.title}</h2>
+        <p>{c.sections.components.lead}</p>
       </div>
-      <RelianceTree />
-    </section>
-    {
-      groups.map((g) => (
-        <section class="panel" id={`kind-${g.kind}`} aria-labelledby={`kind-${g.kind}-title`}>
-          <div class="panel-head">
-            <h2 id={`kind-${g.kind}-title`}>{c.kinds[g.kind]}</h2>
-          </div>
-          {g.summaries.length === 0 ? (
-            <p class="muted">{c.empty}</p>
-          ) : (
-            <div class="list">
-              <div class="head" aria-hidden="true">
-                <span>{c.cols.component}</span>
-                <span>{c.cols.projects}</span>
-                <span class="r">{c.cols.value}</span>
-              </div>
-              <ul>
-                {g.summaries.map((s) => (
-                  <li>
-                    <a class="row" href={`/components/${s.component.id}/`}>
-                      <span class="who">
-                        <ProjectIcon id={s.component.id} name={s.component.name} size={32} />
-                        <span class="names">
-                          <span class="name">{s.component.name}</span>
-                          <span class="desc">{firstSentence(s.component.description ?? s.component.summary)}</span>
-                        </span>
-                      </span>
-                      <span class:list={['count', { muted: s.projects.length === 0 }]}>
-                        {s.projects.length > 0 ? c.projects(s.projects.length) : c.unused}
-                      </span>
-                      <span
-                        class:list={['usd', 'num', { none: s.total.usd === null }]}
-                        title={s.total.usd !== null ? usdFull(s.total.usd, L) : undefined}
-                      >
-                        <span class="sr-only">{`${c.cols.value}: `}</span>
-                        {s.total.usd !== null ? usdCompact(s.total.usd, L) : DASH}
-                      </span>
-                    </a>
-                  </li>
+      {
+        kinds.map((k) => (
+          <div class="kind" id={`kind-${k.kind}`}>
+            <h3 class="sub">{c.kinds[k.kind]}</h3>
+            {k.cards.length === 0 ? (
+              <p class="muted">{c.empty}</p>
+            ) : (
+              <div class="grid">
+                {k.cards.map(({ s, group }) => (
+                  <StackCard
+                    id={`component-${s.component.id}`}
+                    title={s.component.name}
+                    href={`/components/${s.component.id}/`}
+                    note={firstSentence(s.component.description ?? s.component.summary)}
+                    group={group}
+                    verifierTip={s.component.id === firstWithRows}
+                  />
                 ))}
-              </ul>
+              </div>
+            )}
+          </div>
+        ))
+      }
+    </section>
+
+    <section id="setups" class="block" aria-labelledby="setups-title">
+      <div class="section-head">
+        <h2 id="setups-title">{tr.title}</h2>
+        <p>{tr.intro}</p>
+      </div>
+      {
+        sharedSetups.length > 0 && (
+          <div class="kind">
+            <h3 class="sub">{tr.sharedTitle}</h3>
+            <div class="grid">
+              {sharedSetups.map(({ g, group }) => (
+                <StackCard
+                  id={`trusted-setup-${g.id}`}
+                  title={setupName(g.id)}
+                  kicker={tr.setupKind}
+                  group={group}
+                />
+              ))}
             </div>
-          )}
-        </section>
-      ))
-    }
+          </div>
+        )
+      }
+      {
+        ownSetups.length > 0 && (
+          <div class="kind">
+            <h3 class="sub">{tr.ownTitle}</h3>
+            <ul class="own">
+              {ownSetups.map(({ g, group }) => (
+                <li id={`trusted-setup-${g.id}`}>
+                  <span class="own-name">{setupName(g.id)}</span>
+                  <AppList apps={group.apps} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      }
+      <div class="kind tree panel">
+        <h3 class="sub">{tr.treeTitle}</h3>
+        <p class="tree-intro">{tr.treeIntro}</p>
+        <RelianceTree />
+      </div>
+    </section>
+
+    <section id="proof-systems" class="block" aria-labelledby="proof-systems-title">
+      <div class="section-head">
+        <h2 id="proof-systems-title">{c.sections.proofSystems.title}</h2>
+        <p>{c.sections.proofSystems.lead}</p>
+      </div>
+      <div class="grid">
+        {
+          proofs.map((g) => (
+            <StackCard id={`proof-system-${g.key}`} title={proofSystemName(g.key, t)} group={g} />
+          ))
+        }
+      </div>
+    </section>
+
+    <section id="where" class="block" aria-labelledby="where-title">
+      <div class="section-head">
+        <h2 id="where-title">{c.sections.where.title}</h2>
+        <p>{c.sections.where.lead}</p>
+      </div>
+      <div class="grid">
+        {
+          where.map((g) => {
+            const chains = chainCounts(g.rows);
+            return (
+              <StackCard id={`where-${g.key}`} title={c.locations[g.key].name} note={c.locations[g.key].note} group={g}>
+                {chains.length > 0 && (
+                  <p class="chains">
+                    <span class="kicker">{c.chains}</span>{' '}
+                    {chains.map((x, i) => (
+                      <>
+                        {i > 0 && <span aria-hidden="true"> · </span>}
+                        <span class="chain">
+                          {chainName(x.chain, t)} <span class="num muted">{x.count}</span>
+                        </span>
+                      </>
+                    ))}
+                  </p>
+                )}
+              </StackCard>
+            );
+          })
+        }
+      </div>
+    </section>
   </div>
 </Base>
 
 <style>
-  .groups {
-    display: grid;
-    gap: clamp(16px, 2.4vw, 28px);
+  .page-head p + p {
+    margin-top: -2px;
   }
-  .list {
-    --cols: minmax(0, 1fr) 12rem 9rem;
-    --gap: 24px;
+  .jump ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
   }
-  .head {
+  .jump a {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .jump a:hover {
+    border-color: var(--line-strong);
+  }
+  .jump .num {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .sections {
     display: grid;
-    grid-template-columns: var(--cols);
-    column-gap: var(--gap);
-    padding: 0 12px 8px;
-    border-bottom: 1px solid var(--line);
-    font-size: 0.6875rem;
-    font-weight: 650;
-    letter-spacing: 0.08em;
+    gap: clamp(40px, 6vw, 64px);
+    padding-bottom: 24px;
+  }
+  .block {
+    display: grid;
+    gap: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 16px;
+  }
+  .block > .section-head {
+    margin-bottom: 0;
+  }
+  .kind {
+    display: grid;
+    gap: 12px;
+    scroll-margin-top: 16px;
+  }
+  .sub {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--muted);
   }
-  .head .r {
-    text-align: right;
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+    gap: 14px;
+    align-items: start;
   }
-  ul {
-    list-style: none;
+  .own {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+    gap: 4px 28px;
     margin: 0;
     padding: 0;
+    list-style: none;
   }
-  li {
-    border-bottom: 1px solid var(--line);
-  }
-  .row {
-    display: grid;
-    grid-template-columns: var(--cols);
-    column-gap: var(--gap);
-    align-items: center;
-    min-height: 68px;
-    padding: 10px 12px;
-    color: var(--text);
-    text-decoration: none;
-    border-radius: 6px;
-  }
-  .row:hover {
-    background: var(--bg);
-  }
-  .row:hover .name {
-    text-decoration: underline;
-    text-underline-offset: 0.18em;
-  }
-  .row:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .who {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-  .names {
+  .own > li {
     display: grid;
     gap: 2px;
-    min-width: 0;
+    padding-top: 6px;
+    scroll-margin-top: 16px;
   }
-  .name {
-    font-weight: 700;
-    font-size: 1rem;
-    line-height: 1.25;
-  }
-  .desc {
-    font-size: 0.8125rem;
-    color: var(--muted);
-  }
-  .count {
+  .own-name {
     font-size: 0.875rem;
+    font-weight: 650;
     color: var(--text-2);
   }
-  .count.muted {
-    color: var(--muted);
+  .tree {
+    gap: 8px;
   }
-  .usd {
-    justify-self: end;
-    font-size: 1rem;
-    font-weight: 750;
+  @media (max-width: 600px) {
+    .tree.panel {
+      padding: 14px 10px;
+    }
   }
-  .usd.none {
-    font-weight: 400;
-    color: var(--muted);
+  .tree-intro {
+    max-width: 72ch;
+    color: var(--text-2);
+    font-size: 0.9375rem;
   }
-
-  /* Narrow: the name and its line on top, count and value beneath. */
-  @media (max-width: 700px) {
-    .head {
-      display: none;
-    }
-    .row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas:
-        'who who'
-        'count usd';
-      row-gap: 10px;
-      padding: 14px 4px 12px;
-    }
-    .who {
-      grid-area: who;
-    }
-    .count {
-      grid-area: count;
-    }
-    .usd {
-      grid-area: usd;
-    }
+  .chains {
+    font-size: 0.8125rem;
+    color: var(--text-2);
+    margin-top: 2px;
+  }
+  .chains .kicker {
+    font-size: 0.6875rem;
+  }
+  .chain {
+    white-space: nowrap;
   }
 </style>

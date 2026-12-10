@@ -15,7 +15,7 @@ bn254.live is a static site (Astro 5, TypeScript, no client framework) that trac
 ```bash
 npm run validate     # zod + cross-reference checks on everything under registry/
 npm run typecheck    # tsc --noEmit
-npm test             # node test runner via tsx (collectors/, lib/, site/charts/)
+npm test             # node test runner via tsx (collectors/, lib/, site/charts/, site/scripts/)
 npm run dev          # astro dev
 npm run build        # validate, then astro build -> dist/
 npm run preview      # serve dist/ (this is what .claude/launch.json "preview" starts, port 4321)

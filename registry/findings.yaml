@@ -5,6 +5,8 @@
 # Ordered oldest to newest (the loader sorts by date; entries on the same day
 # are kept in the order of their timestamps). securityBits is set only where
 # the source itself states a number, and is attributed in the summary.
+# attack names the method in a few words only where the entry's own source
+# names it (exTNFS, STNFS precomputation, stated without derivation...).
 # Disagreements are kept as separate entries.
 
 - id: bn-curves-introduced
@@ -47,6 +49,7 @@
   date: 2015-10-26
   kind: paper
   review: reviewed
+  attack: Extended tower NFS (exTNFS)
   title: Kim and Barbulescu publish the extended tower number field sieve (exTNFS)
   summary: >-
     Taechan Kim and Razvan Barbulescu's exTNFS (CRYPTO 2016) lowers the
@@ -65,6 +68,7 @@
   date: 2016-11-23
   kind: paper
   review: reviewed
+  attack: exTNFS and special exTNFS
   title: Menezes, Sarkar and Singh estimate BN curves with a 256-bit prime at 110 bits
   summary: >-
     Alfred Menezes, Palash Sarkar and Shashank Singh (Mycrypt 2016) estimate
@@ -102,6 +106,7 @@
   date: 2017-04-18
   kind: paper
   review: reviewed
+  attack: Special exTNFS
   title: Barbulescu and Duquesne put a common 254-bit BN curve at no more than 100 bits
   summary: >-
     Razvan Barbulescu and Sylvain Duquesne (Journal of Cryptology) estimate
@@ -125,6 +130,7 @@
   date: 2019-11-01
   kind: paper
   review: reviewed
+  attack: exTNFS, per Barbulescu and Duquesne
   title: IETF CFRG pairing-friendly curves draft adopts the ~100-bit estimate
   summary: >-
     The first CFRG draft on pairing-friendly curves (Sakemi, Kobayashi, Saito)
@@ -147,6 +153,7 @@
   date: 2020-06-01
   kind: statement
   review: unreviewed
+  attack: Stated without derivation
   title: EIP-2537 describes the BN254 precompile as providing 80 bits
   summary: >-
     EIP-2537, which proposes a BLS12-381 precompile, says BLS12-381 gives 120+
@@ -167,6 +174,7 @@
   date: 2026-11-08
   kind: paper
   review: preprint
+  attack: Special tower NFS (STNFS), fully costed
   title: Botrel publishes fully costed special tower NFS estimates for BN254 and BLS12-381
   summary: >-
     Gautam Botrel's ePrint 2026/2831 (revised 2 December) costs a complete
@@ -206,6 +214,7 @@
   date: 2026-12-03
   kind: statement
   review: unreviewed
+  attack: Stated without a named source
   title: Lipmaa puts BN254 at 79 bits in the public attack effort
   summary: >-
     Helger Lipmaa wrote that BN254 "is atm at 79-bits of security", a 20-bit
@@ -223,6 +232,7 @@
   date: 2026-12-06
   kind: statement
   review: unreviewed
+  attack: Elliptic-curve discrete log in O(p^1/3), unpublished
   title: Sanso says he has pursued an O(p^1/3) elliptic-curve discrete log idea since October
   summary: >-
     Antonio Sanso (Ethereum Foundation) posted, two hours before the
@@ -271,6 +281,7 @@
   date: 2026-12-06
   kind: statement
   review: preprint
+  attack: Pollard rho and TNFS, on BN160 and BN192
   title: ZKNox opens BN160 and BN192 discrete-log challenges
   summary: >-
     ZKNox published elliptic-curve discrete-log challenges on the 160-bit and
@@ -289,6 +300,7 @@
   date: 2026-12-06
   kind: statement
   review: disputed
+  attack: Stated without derivation
   title: Buterin says BN254 is down to about 78 bits before any new attack
   summary: >-
     Vitalik Buterin wrote that even without new attacks BN254 is already down
@@ -355,6 +367,7 @@
   date: 2026-12-07
   kind: statement
   review: disputed
+  attack: CurveSmash submissions, computation only
   title: Eigen Labs reports CurveSmash submissions below 2^76 for BN254
   summary: >-
     Eigen Labs said one CurveSmash solver put BN254 just under 2^89 on 12
@@ -365,6 +378,7 @@
     Dubois said the proposals relied on known attacks or impossible amounts of
     memory.
   securityBits: 76
+  securityBitsUpperBound: true
   sources:
     - title: Eigen Labs on X
       url: https://x.com/eigenlabs/status/2130057284034118134
@@ -400,6 +414,7 @@
   date: 2026-12-09
   kind: statement
   review: unreviewed
+  attack: STNFS precomputation
   title: IoTeX researchers claim a ~68-bit precomputation attack on BN254
   summary: >-
     Raullen Chai and Xinxin Fan (IoTeX) claimed that tower-symmetry tricks and

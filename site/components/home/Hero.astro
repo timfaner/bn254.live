@@ -1,0 +1,374 @@
+---
+/**
+ * Module 1 of the overview: the title (the total and whether anything has
+ * migrated), a plain-words intro with the curve basics folded under it,
+ * three key-figure cards (security estimate, value, migrations) and a strip
+ * with the latest banner entry of the research timeline.
+ *
+ * Every figure is computed: the estimates from registry/findings.yaml (the
+ * latest reviewed one and the lowest claim since), value and migration from
+ * the dashboard. The intro's sentence about the research ("may be narrowing")
+ * shows only when the findings hold a recent claim below the reviewed figure.
+ */
+import type { Dashboard } from '@lib/aggregate';
+import type { Finding } from '@schema/findings';
+import InfoTip from '../InfoTip.astro';
+import Unreviewed from '../Unreviewed.astro';
+import { getStrings } from '../../i18n';
+import { SITE, isExternal } from '../../config';
+import { usdCompact, usdFull, percent } from '../../utils/format';
+import { dateNear, estimateDrop, migrationFigures, narrowing, percentWhole } from '../../utils/home';
+
+interface Props {
+  dashboard: Dashboard;
+  reviewed: Finding | null;
+  claimed: Finding | null;
+  banner: Finding | null;
+  today: string;
+}
+const { dashboard: d, reviewed, claimed, banner, today } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const h = t.overview.hero;
+const p = t.primer;
+const ext = t.site.footer.external;
+
+const usd = d.headline.usd;
+const mig = migrationFigures(d.rows, d.migration);
+const second =
+  mig.completed === 0
+    ? h.noneMigrated
+    : d.migration.completed.usdShare !== null
+      ? h.someMigrated(percent(d.migration.completed.usdShare, L))
+      : null;
+
+const drop = estimateDrop(reviewed, claimed);
+const showNarrowing = narrowing(reviewed, claimed, today, SITE.estimateWeeks * 7);
+
+// The ⓘ of the total: what it measures, then what it leaves out.
+const inTotal = d.counted.filter((r) => r.exposed);
+const untracked = inTotal.filter((r) => r.usd === null && r.status === 'untracked').length;
+const totalTip = [
+  t.terms.dependenceTip,
+  d.headline.missing > 0 &&
+    (untracked === d.headline.missing
+      ? t.terms.untrackedTip(untracked)
+      : t.overview.excludesMissing(d.headline.missing, untracked)),
+  d.headline.stale > 0 && t.overview.includesStale(d.headline.stale),
+]
+  .filter(Boolean)
+  .join(' ');
+
+const source = banner?.sources[0] ?? null;
+const date = (iso: string) => dateNear(iso, today, L);
+---
+
+<section class="hero wrap" aria-labelledby="hero-title">
+  <h1 id="hero-title">
+    {usd !== null ? h.title(usdCompact(usd, L)) : h.titlePending}
+    {usd !== null && second && <span class="then">{second}</span>}
+  </h1>
+  {d.takenAt === null && <p class="pending">{h.pending}</p>}
+
+  <p class="intro">
+    {p.intro.what}
+    {showNarrowing && ` ${p.intro.narrowing}`}
+    {` ${p.intro.broken}`}
+  </p>
+  <details class="basics">
+    <summary>{p.basics.summary}</summary>
+    <div class="basics-body">
+      {p.basics.paras.map((text) => <p>{text}</p>)}
+    </div>
+  </details>
+
+  <ul class="cards" aria-label={h.cardsLabel}>
+    <li class="card">
+      <p class="eyebrow">{h.threat.eyebrow}</p>
+      {
+        claimed ? (
+          <p class="big num claim">
+            {claimed.securityBits}<Unreviewed title={t.terms.unreviewed(date(claimed.date))} /><span class="unit">{h.threat.unit}</span>
+          </p>
+        ) : reviewed ? (
+          <p class="big num">
+            {reviewed.securityBits}
+            <span class="unit">{h.threat.unit}</span>
+          </p>
+        ) : (
+          <p class="big none">{h.threat.none}</p>
+        )
+      }
+      {
+        reviewed && (
+          <p class="line">
+            {claimed
+              ? drop
+                ? h.threat.downFrom(reviewed.securityBits!, date(reviewed.date))
+                : h.threat.reviewedAlso(reviewed.securityBits!, date(reviewed.date))
+              : h.threat.reviewedOnly(date(reviewed.date))}
+          </p>
+        )
+      }
+      {
+        claimed && (
+          <p class="fine foot">
+            {h.threat.footnote(t.reviews[claimed.review].name, date(claimed.date), t.reviews[claimed.review].def)}
+          </p>
+        )
+      }
+    </li>
+
+    <li class="card">
+      <p class="eyebrow">{h.scale.eyebrow}</p>
+      <p class="big num">
+        <span title={usd !== null ? usdFull(usd, L) : undefined}>{usdCompact(usd, L)}</span><InfoTip
+          text={totalTip}
+          label={h.scale.tipLabel}
+        />
+      </p>
+      {d.impacts.direct.usd !== null && <p class="line">{h.scale.direct(usdCompact(d.impacts.direct.usd, L))}</p>}
+      {
+        d.migration.immutable.count > 0 && (
+          <p class="line warn">
+            <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+              <rect x="2" y="5.2" width="8" height="5.8" rx="1" fill="currentColor" />
+              <path d="M3.9 5.4V3.9a2.1 2.1 0 0 1 4.2 0v1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+            {h.scale.immutable(d.migration.immutable.count)}
+          </p>
+        )
+      }
+    </li>
+
+    <li class="card">
+      <p class="eyebrow">{h.migration.eyebrow}</p>
+      <p class:list={['big', 'num', { zero: mig.completed === 0 }]}>
+        {h.migration.of(mig.completed, mig.all)}
+        <span class="unit">{h.migration.unit}</span><InfoTip text={t.terms.verifierTip} align="end" />
+      </p>
+      {
+        mig.planned !== null && (
+          <p class="line">
+            {h.migration.planned(percentWhole(mig.planned, L))} <span class="fine">{h.migration.byValue}</span>
+          </p>
+        )
+      }
+      {
+        mig.silent !== null && mig.silent > 0 && (
+          <p class="line silent">
+            <span class="dot" aria-hidden="true" />
+            {h.migration.noResponse(percentWhole(mig.silent, L))}
+          </p>
+        )
+      }
+    </li>
+  </ul>
+
+  {
+    banner && (
+      <p class="latest">
+        <span class="latest-label">{h.latest.label}</span>{' '}
+        <span class="latest-meta">
+          <time datetime={banner.date}>{h.latest.meta(date(banner.date), t.reviews[banner.review].name)}</time>:
+        </span>{' '}
+        <span class="latest-title">{banner.title}</span>{' '}
+        <span class="latest-links">
+          {source && (
+            <>
+              <a href={source.url} rel="noopener">
+                {h.readSource[banner.kind]}
+                {isExternal(source.url) && ` ${ext}`}
+              </a>
+              <span aria-hidden="true"> · </span>
+            </>
+          )}
+          <a href="#threat">{h.latest.timeline}</a>
+        </span>
+      </p>
+    )
+  }
+</section>
+
+<style>
+  .hero {
+    display: grid;
+    gap: 14px;
+    padding-top: clamp(28px, 5vw, 56px);
+  }
+  h1 {
+    max-width: 30ch;
+    font-size: clamp(1.75rem, 4.2vw, 2.75rem);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  .then {
+    display: block;
+    color: var(--text-2);
+    font-weight: 650;
+  }
+  .pending {
+    color: var(--stale);
+  }
+  .intro {
+    max-width: 68ch;
+    font-size: 1.0625rem;
+    color: var(--text-2);
+  }
+  .basics {
+    max-width: 68ch;
+    font-size: 0.9375rem;
+  }
+  .basics summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    color: var(--link);
+    font-weight: 600;
+    list-style: none;
+  }
+  .basics summary::-webkit-details-marker {
+    display: none;
+  }
+  .basics summary::after {
+    content: '▸';
+    font-size: 0.8em;
+    transition: transform 0.15s;
+  }
+  .basics[open] summary::after {
+    transform: rotate(90deg);
+  }
+  .basics-body {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+    padding-left: 12px;
+    border-left: 2px solid var(--line);
+    color: var(--text-2);
+  }
+
+  .cards {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(10px, 1.6vw, 18px);
+  }
+  @media (max-width: 860px) {
+    .cards {
+      grid-template-columns: 1fr;
+    }
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: clamp(16px, 2vw, 22px);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+  .eyebrow {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .big {
+    font-size: clamp(2rem, 3.6vw, 2.625rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    white-space: nowrap;
+  }
+  .big.none {
+    font-size: 1.125rem;
+    color: var(--muted);
+    white-space: normal;
+  }
+  .claim {
+    color: var(--accent);
+  }
+  .zero {
+    color: var(--risk-direct-ink);
+  }
+  .unit {
+    margin-left: 0.3em;
+    font-size: 0.42em;
+    font-weight: 650;
+    letter-spacing: 0;
+    color: var(--muted);
+  }
+  /* The * sits raised without growing the line, so the three figures align. */
+  .big :global(.unreviewed) {
+    position: relative;
+    top: -0.5em;
+    vertical-align: baseline;
+  }
+  .big :global(.infotip) {
+    font-size: 0.42em;
+    vertical-align: 0.9em;
+  }
+  .line {
+    font-size: 0.9375rem;
+    color: var(--text-2);
+  }
+  .card > .line:last-of-type,
+  .card > .foot {
+    margin-top: auto;
+  }
+  .card > .big + .line {
+    margin-top: 0;
+  }
+  .warn {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    color: var(--risk-immutable-ink);
+    font-weight: 600;
+  }
+  .silent {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--impact-guarded);
+    transform: translateY(-1px);
+  }
+  .foot {
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+
+  .latest {
+    padding: 10px 14px;
+    border-left: 3px solid var(--accent);
+    background: var(--surface);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    font-size: 0.9375rem;
+    color: var(--text-2);
+  }
+  .latest-label {
+    font-weight: 750;
+    color: var(--text);
+  }
+  .latest-meta {
+    color: var(--muted);
+  }
+  .latest-links {
+    white-space: nowrap;
+  }
+  .latest-links a {
+    font-weight: 600;
+  }
+</style>

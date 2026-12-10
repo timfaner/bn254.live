@@ -21,6 +21,8 @@ export default defineConfig({
     ...componentRedirects,
     // The trusted-setup tree had its own page; it is now a section of /components/.
     '/setups': '/components/#setups',
+    // The navigation calls the components section "Shared stack".
+    '/shared': '/components/',
   },
   vite: {
     resolve: {

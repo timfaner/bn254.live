@@ -1,0 +1,115 @@
+---
+/**
+ * A risk label as a pill: "Direct exposure", "With safeguard", "Non-TVL
+ * dependency", or the "Immutable" overlay (outline only; render it beside
+ * the level). Words and tips come from `risk` in site/i18n/en.ts; colours
+ * from the --risk-* tokens in global.css. Each level also has a shape
+ * (triangle, square, ring; a lock for immutable) so colour is never the
+ * only cue.
+ *
+ * The tip shows as a native tooltip (title) and is read by screen readers
+ * after the name; pass `describe={false}` in dense lists where the tip
+ * would repeat on every row.
+ *
+ *   <RiskTag level={summary.level} />
+ *   {summary.immutable && <RiskTag level="immutable" size="sm" />}
+ */
+import type { RiskLevel } from '@lib/aggregate';
+import { getStrings } from '../i18n';
+
+interface Props {
+  level: RiskLevel | 'immutable';
+  size?: 'sm' | 'md' | 'lg';
+  /** Read the tip to screen readers after the name (default true). */
+  describe?: boolean;
+}
+const { level, size = 'md', describe = true } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const info = t.risk[level];
+const shape = size === 'lg' ? 12 : size === 'md' ? 10 : 9;
+---
+
+<span class:list={['risk', `risk-${level}`, size]} title={info.tip}
+  ><svg width={shape} height={shape} viewBox="0 0 12 12" aria-hidden="true" focusable="false"
+    >{level === 'direct' && <path d="M6 1 11.2 10.6H.8Z" />}{
+      level === 'guarded' && <rect x="1.4" y="1.4" width="9.2" height="9.2" rx="1" />
+    }{level === 'non-tvl' && <circle cx="6" cy="6" r="4.1" fill="none" stroke-width="2" />}{
+      level === 'immutable' && (
+        <>
+          <rect x="2" y="5.2" width="8" height="5.8" rx="1" />
+          <path d="M3.9 5.4V3.9a2.1 2.1 0 0 1 4.2 0v1.5" fill="none" stroke-width="1.5" />
+        </>
+      )
+    }</svg
+  ><span class="word">{info.name}</span>{describe && <span class="sr-only">: {info.tip}</span>}</span
+>
+
+<style>
+  .risk {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    height: 1.5rem;
+    padding: 0 9px 0 8px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    vertical-align: middle;
+    cursor: default;
+  }
+  .sm {
+    height: 1.25rem;
+    padding: 0 7px 0 6px;
+    gap: 5px;
+    font-size: 0.75rem;
+  }
+  .lg {
+    height: 2rem;
+    padding: 0 13px 0 11px;
+    gap: 8px;
+    font-size: 0.9375rem;
+  }
+  svg {
+    flex: none;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 0;
+  }
+  circle,
+  path[fill='none'] {
+    stroke-width: 2;
+  }
+  .risk-immutable path[fill='none'] {
+    stroke-width: 1.5;
+  }
+  .risk-direct {
+    background: var(--risk-direct-bg);
+    color: var(--risk-direct-ink);
+    border-color: var(--risk-direct-line);
+  }
+  .risk-guarded {
+    background: var(--risk-guarded-bg);
+    color: var(--risk-guarded-ink);
+    border-color: var(--risk-guarded-line);
+  }
+  .risk-non-tvl {
+    background: var(--risk-non-tvl-bg);
+    color: var(--risk-non-tvl-ink);
+    border-color: var(--risk-non-tvl-line);
+  }
+  .risk-immutable {
+    background: transparent;
+    color: var(--risk-immutable-ink);
+    border-color: var(--risk-immutable-line);
+    font-weight: 750;
+  }
+  @media (forced-colors: active) {
+    .risk {
+      border-color: CanvasText;
+    }
+  }
+</style>

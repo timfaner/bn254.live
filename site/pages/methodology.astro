@@ -1,15 +1,30 @@
 ---
+/**
+ * Definitions and disclaimers: the site's credibility base. Nine numbered
+ * sections (h2), each with its own id; subsections are h3s. Other pages
+ * link to #impact, #usage, #stages, #charts, #research and #contribute
+ * (the footer and submitUpdateUrl's fallback), and older links to
+ * #structure, #measure, #meaning, #safeguards, #not-safeguards,
+ * #components, #setups, #sources and #cadence: keep every one of those ids.
+ *
+ * Counts (projects, verifiers, excluded verifiers) are computed from the
+ * data, never written into the copy; the counting rules must stay in step
+ * with the header comment of lib/aggregate.ts.
+ */
 import Base from '../layouts/Base.astro';
 import MigrationSteps from '../components/MigrationSteps.astro';
 import UsageIcon from '../components/UsageIcon.astro';
 import Explainer from '../components/stack/Explainer.astro';
-import { USAGES } from '@lib/aggregate';
+import ReviewBadge from '../components/ReviewBadge.astro';
+import RiskTag from '../components/RiskTag.astro';
+import InfoTip from '../components/InfoTip.astro';
+import Unreviewed from '../components/Unreviewed.astro';
+import { USAGES, projectSummaries, type VerifierRow } from '@lib/aggregate';
 import { getData } from '../utils/data';
 import { COUNTED_LOSS_KINDS, LossKind, MIGRATION_STAGES, NonDefenceType } from '@schema/registry';
 import { getStrings } from '../i18n';
-import ReviewBadge from '../components/ReviewBadge.astro';
-import { DATA_NOTES, QUESTIONS, SITE, repoLink } from '../config';
-import { date } from '../utils/format';
+import { DATA_NOTES, QUESTIONS, SITE, repoLink, submitUpdateUrl } from '../config';
+import { DASH, date } from '../utils/format';
 
 const t = getStrings(Astro.currentLocale);
 const { dashboard: d, links } = getData();
@@ -19,45 +34,47 @@ const s = m.sections;
 const registryLink = repoLink('registry/projects');
 // Emitted into the HTML while SITE.repoUrl is unset, so the gap is easy to find.
 const REPO_TODO = '<!-- TODO: repo URL (set SITE.repoUrl in site/config.ts) -->';
+const updateUrl = submitUpdateUrl();
+const formLive = SITE.repoUrl !== null;
 
 const counted = new Set<LossKind>(COUNTED_LOSS_KINDS);
+const projectCount = projectSummaries(d).length;
+const levels = ['direct', 'guarded', 'non-tvl', 'immutable'] as const;
 
-/**
- * The page in three parts: each part is an h2 and its sections are h3s.
- * Other pages link to section ids (#impact, #stages, #charts, #research,
- * #contribute), so keep them stable. #components and #setups sit on the
- * paragraphs where those former sections were folded in.
- */
+/** Why verifiers are left out of the total, each with the verifiers concerned. */
+const excluded = [
+  {
+    id: 'untracked',
+    title: s.excluded.untrackedTitle,
+    text: s.excluded.untracked,
+    rows: d.rows.filter((r) => r.exposed && r.status === 'untracked'),
+  },
+  { id: 'non-tvl', title: s.excluded.nonTvlTitle, text: s.excluded.nonTvl, rows: d.rows.filter((r) => !r.counted) },
+  {
+    id: 'missing',
+    title: s.excluded.missingTitle,
+    text: s.excluded.missing,
+    rows: d.rows.filter((r) => r.exposed && r.status === 'missing'),
+  },
+  {
+    id: 'migrated',
+    title: s.excluded.completedTitle,
+    text: s.excluded.completed,
+    rows: d.rows.filter((r) => r.counted && !r.exposed),
+  },
+];
+const verifierLink = (r: VerifierRow) => `/projects/${r.project.id}/#${r.verifier.id}`;
+
 const toc = [
-  {
-    id: 'part-number',
-    title: m.parts.number,
-    sections: [
-      ['structure', s.structure.title],
-      ['measure', s.measure.title],
-      ['meaning', s.meaning.title],
-    ],
-  },
-  {
-    id: 'part-impact',
-    title: m.parts.impact,
-    sections: [
-      ['impact', s.impact.title],
-      ['usage', s.usage.title],
-      ['stages', s.stages.title],
-    ],
-  },
-  {
-    id: 'part-data',
-    title: m.parts.data,
-    sections: [
-      ['sources', s.sources.title],
-      ['cadence', s.cadence.title],
-      ['charts', s.charts.title],
-      ['research', s.research.title],
-      ['contribute', s.contribute.title],
-    ],
-  },
+  ['dependence', s.dependence.title],
+  ['impact', s.levels.title],
+  ['apps', s.apps.title],
+  ['sources', s.sources.title],
+  ['excluded', s.excluded.title],
+  ['stages', s.stages.title],
+  ['research', s.research.title],
+  ['marks', s.marks.title],
+  ['contribute', s.contribute.title],
 ] as const;
 ---
 
@@ -73,18 +90,12 @@ const toc = [
         <p id="toc-title" class="kicker">{m.toc}</p>
         <ol>
           {
-            toc.map((part) => (
+            toc.map(([id, title], i) => (
               <li>
-                <a class="part-link" href={`#${part.id}`}>
-                  {part.title}
+                <a href={`#${id}`}>
+                  <span class="toc-n num">{i + 1}</span>
+                  <span>{title}</span>
                 </a>
-                <ol>
-                  {part.sections.map(([id, title]) => (
-                    <li>
-                      <a href={`#${id}`}>{title}</a>
-                    </li>
-                  ))}
-                </ol>
               </li>
             ))
           }
@@ -92,29 +103,14 @@ const toc = [
       </nav>
 
       <div class="prose">
-        <section id="part-number" class="part" aria-labelledby="part-number-h">
-          <h2 id="part-number-h">{m.parts.number}</h2>
-
-          <section id="structure" aria-labelledby="structure-h">
-            <h3 id="structure-h">{s.structure.title}</h3>
-            <p set:html={s.structure.intro} />
-            <p set:html={s.structure.verifiers} />
-            <ol class="questions">
-              {
-                QUESTIONS.map((key) => (
-                  <li>
-                    <strong>{t.questions[key].heading}</strong> <span set:html={s.structure.questions[key]} />
-                  </li>
-                ))
-              }
-            </ol>
-            <p id="components" set:html={s.structure.components} />
-            <p id="setups" set:html={s.structure.setups} />
-          </section>
+        {/* 1. Dependence, not expected loss */}
+        <section id="dependence" class="part" aria-labelledby="dependence-h">
+          <h2 id="dependence-h"><span class="n num">1</span>{s.dependence.title}</h2>
+          <p class="key" set:html={s.dependence.introHtml} />
 
           <section id="measure" aria-labelledby="measure-h">
             <h3 id="measure-h">{s.measure.title}</h3>
-            {s.measure.paras.map((p) => <p set:html={p} />)}
+            {s.measure.parasHtml.map((p) => <p set:html={p} />)}
             <table class="ref kinds">
               <caption>{s.measure.kindsCaption}</caption>
               <thead>
@@ -130,7 +126,7 @@ const toc = [
                     <tr>
                       <th scope="row">{t.lossKinds[kind].name}</th>
                       <td>{t.lossKinds[kind].def}</td>
-                      <td class:list={['in-total', { no: !counted.has(kind) }]}>
+                      <td class:list={['in-total', { no: !counted.has(kind) }]} data-label={`${s.measure.kindsCols.counted}: `}>
                         {counted.has(kind) ? s.measure.counted : s.measure.notCounted}
                       </td>
                     </tr>
@@ -155,44 +151,102 @@ const toc = [
           </section>
         </section>
 
-        <section id="part-impact" class="part" aria-labelledby="part-impact-h">
-          <h2 id="part-impact-h">{m.parts.impact}</h2>
+        {/* 2. Risk levels (#impact: linked from the overview and project pages) */}
+        <section id="impact" class="part" aria-labelledby="impact-h">
+          <h2 id="impact-h"><span class="n num">2</span>{s.levels.title}</h2>
+          <p set:html={s.levels.introHtml} />
+          <table class="ref levels">
+            <thead>
+              <tr>
+                <th scope="col">{s.levels.cols.label}</th>
+                <th scope="col">{s.levels.cols.when}</th>
+                <th scope="col">{s.levels.cols.total}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                levels.map((level) => (
+                  <tr>
+                    <th scope="row">
+                      <RiskTag level={level} describe={false} />
+                    </th>
+                    <td>{s.levels.when[level]}</td>
+                    <td class:list={['in-total', { no: level === 'non-tvl' }]} data-label={`${s.levels.cols.total}: `}>
+                      {s.levels.inTotal[level]}
+                    </td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+          <p set:html={s.levels.projectRuleHtml} />
 
-          <section id="impact" aria-labelledby="impact-h">
-            <h3 id="impact-h">{s.impact.title}</h3>
-            {s.impact.paras.map((p) => <p>{p}</p>)}
-            <div class="explainer">
-              <Explainer rows={d.rows} links={links} />
-            </div>
-            <h4 id="safeguards">{s.impact.criteriaTitle}</h4>
-            <p>{s.impact.criteria}</p>
-            <ol class="criteria">{s.impact.criteriaList.map((li) => <li set:html={li} />)}</ol>
-            {s.impact.counts.map((p) => <p>{p}</p>)}
-            <h4 id="not-safeguards">{s.impact.notTitle}</h4>
-            <p>{s.impact.notIntro}</p>
-            <table class="ref">
-              <thead>
-                <tr>
-                  <th scope="col">{s.impact.notCols.mechanism}</th>
-                  <th scope="col">{s.impact.notCols.why}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {
-                  NonDefenceType.options.map((type) => (
-                    <tr>
-                      <th scope="row">{t.nonDefences[type].name}</th>
-                      <td>{t.nonDefences[type].why}</td>
-                    </tr>
-                  ))
-                }
-              </tbody>
-            </table>
+          <h3 id="safeguards">{s.levels.criteriaTitle}</h3>
+          <p>{s.levels.criteria}</p>
+          <ol class="criteria">{s.levels.criteriaListHtml.map((li) => <li set:html={li} />)}</ol>
+          {s.levels.counts.map((p) => <p>{p}</p>)}
+
+          <h3 id="not-safeguards">{s.levels.notTitle}</h3>
+          <p>{s.levels.notIntro}</p>
+          <table class="ref">
+            <thead>
+              <tr>
+                <th scope="col">{s.levels.notCols.mechanism}</th>
+                <th scope="col">{s.levels.notCols.why}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                NonDefenceType.options.map((type) => (
+                  <tr>
+                    <th scope="row">{t.nonDefences[type].name}</th>
+                    <td>{t.nonDefences[type].why}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+
+          <h3 id="examples">{s.levels.examplesTitle}</h3>
+          <p>{s.levels.examplesIntro}</p>
+          <div class="explainer">
+            <Explainer rows={d.rows} links={links} />
+          </div>
+        </section>
+
+        {/* 3. Projects and verifiers */}
+        <section id="apps" class="part" aria-labelledby="apps-h">
+          <h2 id="apps-h"><span class="n num">3</span>{s.apps.title}</h2>
+          <p>
+            <Fragment set:html={s.apps.countsHtml(projectCount, d.rows.length)} />
+            <InfoTip text={t.terms.verifierTip} />
+          </p>
+          <p set:html={s.apps.whyHtml} />
+
+          <section id="structure" aria-labelledby="structure-h">
+            <h3 id="structure-h">{s.apps.questionsTitle}</h3>
+            <p>{s.apps.questionsIntro}</p>
+            <ol class="questions">
+              {
+                QUESTIONS.map((key) => (
+                  <li>
+                    <strong>{t.questions[key].heading}</strong> <span set:html={s.apps.questionsHtml[key]} />
+                  </li>
+                ))
+              }
+            </ol>
+            <p id="components" set:html={s.apps.componentsHtml} />
+            <p id="setups" set:html={s.apps.setupsHtml} />
+          </section>
+
+          <section id="counting" aria-labelledby="counting-h">
+            <h3 id="counting-h">{s.apps.rulesTitle}</h3>
+            <ul class="rules">{s.apps.rulesHtml.map((li) => <li set:html={li} />)}</ul>
           </section>
 
           <section id="usage" aria-labelledby="usage-h">
             <h3 id="usage-h">{s.usage.title}</h3>
-            <p set:html={s.usage.intro} />
+            <p set:html={s.usage.introHtml} />
             <dl class="usages">
               {
                 USAGES.map((u) => (
@@ -211,61 +265,22 @@ const toc = [
             </dl>
             <p>{s.usage.overview}</p>
           </section>
-
-          <section id="stages" aria-labelledby="stages-h">
-            <h3 id="stages-h">{s.stages.title}</h3>
-            <p set:html={s.stages.intro} />
-            <ol class="defs stages">
-              {
-                MIGRATION_STAGES.map((stage, i) => (
-                  <li class="def">
-                    <div class="stage-visual">
-                      <strong class="stage-name">
-                        <span class="num muted">{i + 1}</span> {t.stages[stage].name}
-                      </strong>
-                      <MigrationSteps stage={stage} label={false} />
-                    </div>
-                    <p>{t.stages[stage].def}</p>
-                  </li>
-                ))
-              }
-              <li class="def">
-                <div class="stage-visual">
-                  <MigrationSteps stage="unknown" label={false} />
-                </div>
-                <p set:html={s.stages.unknown} />
-              </li>
-              <li class="def">
-                <div class="stage-visual">
-                  <MigrationSteps stage="no-response" immutable />
-                </div>
-                <p set:html={s.stages.immutable} />
-              </li>
-            </ol>
-          </section>
         </section>
 
-        <section id="part-data" class="part" aria-labelledby="part-data-h">
-          <h2 id="part-data-h">{m.parts.data}</h2>
-
-          <section id="sources" aria-labelledby="sources-h">
-            <h3 id="sources-h">{s.sources.title}</h3>
-            <ul>{s.sources.items.map((li) => <li set:html={li} />)}</ul>
-            <p>{s.sources.noRequests}</p>
-          </section>
+        {/* 4. Where the numbers come from */}
+        <section id="sources" class="part" aria-labelledby="sources-h">
+          <h2 id="sources-h"><span class="n num">4</span>{s.sources.title}</h2>
+          <ul>{s.sources.itemsHtml.map((li) => <li set:html={li} />)}</ul>
+          <p>{s.sources.noRequests}</p>
 
           <section id="cadence" aria-labelledby="cadence-h">
             <h3 id="cadence-h">{s.cadence.title}</h3>
-            {
-              s.cadence.paras.map((p) => (
-                <p set:html={p.replace('{hours}', String(SITE.refreshHours))} />
-              ))
-            }
+            {s.cadence.parasHtml(SITE.refreshHours).map((p) => <p set:html={p} />)}
           </section>
 
           <section id="charts" aria-labelledby="charts-h">
             <h3 id="charts-h">{s.charts.title}</h3>
-            {s.charts.paras.map((p) => <p set:html={p} />)}
+            {s.charts.parasHtml.map((p) => <p set:html={p} />)}
             {
               DATA_NOTES.length > 0 && (
                 <>
@@ -281,45 +296,193 @@ const toc = [
               )
             }
           </section>
+        </section>
 
-          <section id="research" aria-labelledby="research-h">
-            <h3 id="research-h">{s.research.title}</h3>
-            {s.research.paras.map((p) => <p set:html={p} />)}
-            <dl class="reviews">
-              {
-                (Object.keys(t.reviews) as (keyof typeof t.reviews)[]).map((r) => (
-                  <div>
-                    <dt>
-                      <ReviewBadge review={r} />
-                    </dt>
-                    <dd>{t.reviews[r].def}</dd>
+        {/* 5. Why some verifiers are not in the total */}
+        <section id="excluded" class="part" aria-labelledby="excluded-h">
+          <h2 id="excluded-h"><span class="n num">5</span>{s.excluded.title}</h2>
+          <p>{s.excluded.intro}</p>
+          <div class="excluded">
+            {
+              excluded.map((x) => (
+                <section id={`excluded-${x.id}`} class="ex" aria-labelledby={`excluded-${x.id}-h`}>
+                  <h3 id={`excluded-${x.id}-h`}>{x.title(x.rows.length)}</h3>
+                  <p>{x.text}</p>
+                  {x.rows.length === 0 ? (
+                    <p class="muted">{s.excluded.none}</p>
+                  ) : (
+                    <ul class="vlist">
+                      {x.rows.map((r) => (
+                        <li>
+                          <a href={verifierLink(r)}>{r.project.name}</a>
+                          <span class="muted"> · {r.verifier.name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ))
+            }
+          </div>
+        </section>
+
+        {/* 6. Migration stages */}
+        <section id="stages" class="part" aria-labelledby="stages-h">
+          <h2 id="stages-h"><span class="n num">6</span>{s.stages.title}</h2>
+          <p set:html={s.stages.introHtml} />
+          <ol class="defs stages">
+            {
+              MIGRATION_STAGES.map((stage, i) => (
+                <li class="def" id={`stage-${stage}`}>
+                  <div class="stage-visual">
+                    <strong class="stage-name">
+                      <span class="num muted">{i + 1}</span> {t.stages[stage].name}
+                    </strong>
+                    <MigrationSteps stage={stage} label={false} />
                   </div>
-                ))
-              }
-            </dl>
-            <p>{s.research.after}</p>
-            <p>{s.research.overview(SITE.estimateWeeks)}</p>
+                  <div class="stage-text">
+                    <p>{t.stages[stage].def}</p>
+                    <p class="judged">
+                      <span class="kicker">{s.stages.evidence}</span> {s.stages.judged[stage]}
+                    </p>
+                  </div>
+                </li>
+              ))
+            }
+            <li class="def" id="stage-unknown">
+              <div class="stage-visual">
+                <strong class="stage-name">{t.stages.unknown.name}</strong>
+                <MigrationSteps stage="unknown" label={false} />
+              </div>
+              <p set:html={s.stages.unknownHtml} />
+            </li>
+            <li class="def" id="stage-immutable">
+              <div class="stage-visual">
+                <RiskTag level="immutable" size="sm" describe={false} />
+                <MigrationSteps stage="no-response" immutable />
+              </div>
+              <p set:html={s.stages.immutableHtml} />
+            </li>
+          </ol>
+        </section>
+
+        {/* 7. Security estimates (#research: linked from the overview and research charts) */}
+        <section id="research" class="part" aria-labelledby="research-h">
+          <h2 id="research-h"><span class="n num">7</span>{s.research.title}</h2>
+          {s.research.parasHtml.map((p) => <p set:html={p} />)}
+          <dl class="reviews">
+            {
+              (Object.keys(t.reviews) as (keyof typeof t.reviews)[]).map((r) => (
+                <div>
+                  <dt>
+                    <ReviewBadge review={r} />
+                  </dt>
+                  <dd>
+                    {t.reviews[r].def}
+                    {r !== 'reviewed' && <span class="muted"> *</span>}
+                  </dd>
+                </div>
+              ))
+            }
+          </dl>
+          <p set:html={s.research.afterHtml} />
+          <p>{s.research.overview(SITE.estimateWeeks)}</p>
+        </section>
+
+        {/* 8. Marks used across the site */}
+        <section id="marks" class="part" aria-labelledby="marks-h">
+          <h2 id="marks-h"><span class="n num">8</span>{s.marks.title}</h2>
+          <p>{s.marks.intro}</p>
+          <dl class="marks">
+            <div>
+              <dt>
+                <span class="sample num">
+                  <Unreviewed title={s.marks.star.tip} align="start" />
+                </span>
+                {s.marks.star.name}
+              </dt>
+              <dd>{s.marks.star.def}</dd>
+            </div>
+            <div>
+              <dt>
+                <span class="sample">
+                  <InfoTip text={t.terms.dependenceTip} align="start" />
+                </span>
+                {s.marks.info.name}
+              </dt>
+              <dd>{s.marks.info.def}</dd>
+            </div>
+            <div>
+              <dt>
+                <span class="sample" aria-hidden="true"></span>
+                {s.marks.fine.name}
+              </dt>
+              <dd>
+                {s.marks.fine.def}
+                <span class="fine example">{s.marks.fine.sample}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <span class="sample muted">{DASH}</span>
+                {s.marks.dash.name}
+              </dt>
+              <dd>{s.marks.dash.def}</dd>
+            </div>
+            <div>
+              <dt>
+                <span class="sample"><span class="flag flag-stale">{s.marks.stale.name}</span></span>
+              </dt>
+              <dd>{s.marks.stale.def}</dd>
+            </div>
+            <div>
+              <dt>
+                <span class="sample shapes">
+                  <RiskTag level="direct" size="sm" describe={false} />
+                </span>
+                {s.marks.risk.name}
+              </dt>
+              <dd>{s.marks.risk.def}</dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* 9. Corrections and additions (#contribute: footer, submitUpdateUrl fallback) */}
+        <section id="contribute" class="part" aria-labelledby="contribute-h">
+          <h2 id="contribute-h"><span class="n num">9</span>{s.contribute.title}</h2>
+          {s.contribute.parasHtml.map((p) => <p set:html={p} />)}
+
+          <section id="migration-updates" aria-labelledby="migration-updates-h">
+            <h3 id="migration-updates-h">{s.contribute.migrationTitle}</h3>
+            <p set:html={s.contribute.migrationHtml} />
+            {
+              formLive ? (
+                <p>
+                  <a class="btn submit" href={updateUrl} rel="noopener noreferrer">
+                    {s.contribute.submit}
+                  </a>
+                </p>
+              ) : (
+                <p class="fine">{s.contribute.submitPending}</p>
+              )
+            }
           </section>
 
-          <section id="contribute" aria-labelledby="contribute-h">
-            <h3 id="contribute-h">{s.contribute.title}</h3>
-            {s.contribute.paras.map((p) => <p set:html={p} />)}
-            <p class="repo">
-              <strong>{s.contribute.repo}:</strong>{' '}
-              {
-                registryLink ? (
-                  <a href={registryLink} rel="noopener noreferrer">
-                    {registryLink}
-                  </a>
-                ) : (
-                  <>
-                    <Fragment set:html={REPO_TODO} />
-                    <span class="muted">{s.contribute.repoPending}</span>
-                  </>
-                )
-              }
-            </p>
-          </section>
+          <p class="repo">
+            <strong>{s.contribute.repo}:</strong>{' '}
+            {
+              registryLink ? (
+                <a href={registryLink} rel="noopener noreferrer">
+                  {registryLink}
+                </a>
+              ) : (
+                <>
+                  <Fragment set:html={REPO_TODO} />
+                  <span class="muted">{s.contribute.repoPending}</span>
+                </>
+              )
+            }
+          </p>
         </section>
       </div>
     </div>
@@ -327,8 +490,131 @@ const toc = [
 </Base>
 
 <style>
+  .page {
+    padding-top: clamp(32px, 5vw, 56px);
+  }
+  .intro {
+    display: grid;
+    gap: 10px;
+    max-width: 72ch;
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  h1 {
+    font-size: clamp(2.25rem, 5vw, 3.25rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .lead {
+    font-size: 1.125rem;
+    color: var(--text-2);
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 48px;
+    padding-top: 32px;
+  }
+
+  /* Table of contents. */
+  .toc {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    font-size: 0.875rem;
+  }
+  .toc ol {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .toc a {
+    display: grid;
+    grid-template-columns: 1.4rem 1fr;
+    gap: 6px;
+    padding: 5px 0;
+    color: var(--text-2);
+    text-decoration: none;
+  }
+  .toc-n {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .toc a:hover {
+    color: var(--link);
+  }
+  .toc a:hover span:last-child {
+    text-decoration: underline;
+  }
+
+  /* Body. */
+  .prose {
+    max-width: 76ch;
+    display: grid;
+    gap: 72px;
+  }
+  .prose [id] {
+    scroll-margin-top: 24px;
+  }
+  .part {
+    display: grid;
+    gap: 14px;
+  }
+  .part > h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .part > h2 .n {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .part > section {
+    display: grid;
+    gap: 14px;
+    margin-top: 18px;
+  }
+  .prose h3 {
+    font-size: 1.25rem;
+    font-weight: 750;
+  }
+  .part > h3 {
+    margin-top: 18px;
+  }
+  .prose h4 {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .prose p,
+  .prose li,
+  .prose dd {
+    color: var(--text-2);
+  }
+  .prose ul {
+    margin: 0;
+    padding-left: 1.2em;
+    display: grid;
+    gap: 6px;
+  }
+  .key {
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--text-2);
+    border-radius: var(--radius);
+    font-size: 1.0625rem;
+  }
   .explainer {
-    margin-block: 20px 8px;
+    margin-block: 8px;
   }
   .questions,
   .criteria {
@@ -340,13 +626,11 @@ const toc = [
   .questions strong {
     color: var(--text);
   }
-  .prose h4[id] {
-    margin-top: 8px;
+  .rules {
+    gap: 10px !important;
   }
-  .prose [id] {
-    scroll-margin-top: 24px;
-  }
-  /* Reference tables: kinds of loss, and what is not a safeguard. */
+
+  /* Reference tables. */
   .ref {
     width: 100%;
     border-collapse: collapse;
@@ -384,6 +668,9 @@ const toc = [
     color: var(--text);
     width: 30%;
   }
+  .levels tbody th {
+    width: 12rem;
+  }
   .ref .in-total {
     font-size: 0.875rem;
     width: 14%;
@@ -401,6 +688,12 @@ const toc = [
       display: block;
       width: auto;
     }
+    .levels tbody th {
+      width: auto;
+    }
+    .ref .in-total {
+      width: auto;
+    }
     .ref tr {
       padding: 10px 0;
       border-bottom: 1px solid var(--line);
@@ -410,146 +703,11 @@ const toc = [
       padding: 2px 0;
       border: 0;
     }
-  }
-  .usages {
-    display: grid;
-    gap: 10px;
-    margin: 14px 0 0;
-  }
-  .usages > div {
-    display: grid;
-    grid-template-columns: 13rem 1fr;
-    gap: 12px;
-    align-items: baseline;
-  }
-  .usages dt {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 700;
-  }
-  .usages dd {
-    margin: 0;
-  }
-  @media (max-width: 640px) {
-    .usages > div {
-      grid-template-columns: 1fr;
-      gap: 2px;
+    .ref .in-total::before {
+      content: attr(data-label);
     }
   }
-  .reviews {
-    display: grid;
-    gap: 8px;
-    margin: 0;
-  }
-  .reviews > div {
-    display: grid;
-    grid-template-columns: 9rem 1fr;
-    gap: 12px;
-    align-items: baseline;
-  }
-  .reviews dd {
-    margin: 0;
-  }
-  .page {
-    padding-top: clamp(32px, 5vw, 56px);
-  }
-  .intro {
-    display: grid;
-    gap: 10px;
-    max-width: 72ch;
-    padding-bottom: 28px;
-    border-bottom: 1px solid var(--line);
-  }
-  h1 {
-    font-size: clamp(2.25rem, 5vw, 3.25rem);
-    font-weight: 800;
-    letter-spacing: -0.03em;
-  }
-  .lead {
-    font-size: 1.125rem;
-    color: var(--text-2);
-  }
-  .layout {
-    display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
-    gap: 48px;
-    padding-top: 32px;
-  }
-  .toc {
-    position: sticky;
-    top: 24px;
-    align-self: start;
-    font-size: 0.875rem;
-  }
-  .toc ol {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 2px;
-  }
-  .toc > ol {
-    margin-top: 8px;
-    gap: 12px;
-  }
-  .toc ol ol {
-    padding-left: 12px;
-  }
-  .toc a {
-    display: block;
-    padding: 4px 0;
-    color: var(--text-2);
-    text-decoration: none;
-  }
-  .toc .part-link {
-    color: var(--text);
-    font-weight: 700;
-  }
-  .toc a:hover {
-    color: var(--link);
-    text-decoration: underline;
-  }
-  .prose {
-    max-width: 76ch;
-    display: grid;
-    gap: 64px;
-  }
-  /* A part (h2) and its sections (h3). */
-  .part {
-    display: grid;
-    gap: 44px;
-  }
-  .part > h2 {
-    font-size: 1.75rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--line);
-  }
-  .part > section {
-    display: grid;
-    gap: 14px;
-  }
-  .prose h3 {
-    font-size: 1.375rem;
-    font-weight: 760;
-  }
-  .prose h4 {
-    font-size: 1rem;
-    font-weight: 700;
-    margin-bottom: 6px;
-  }
-  .prose p,
-  .prose li {
-    color: var(--text-2);
-  }
-  .prose ul {
-    margin: 0;
-    padding-left: 1.2em;
-    display: grid;
-    gap: 6px;
-  }
+
   .two {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -562,6 +720,80 @@ const toc = [
     border: 1px solid var(--line);
     border-radius: var(--radius);
   }
+
+  .usages,
+  .reviews,
+  .marks {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+  }
+  .usages > div,
+  .reviews > div,
+  .marks > div {
+    display: grid;
+    grid-template-columns: 13rem 1fr;
+    gap: 12px;
+    align-items: baseline;
+  }
+  .reviews > div {
+    grid-template-columns: 9rem 1fr;
+  }
+  .usages dt,
+  .marks dt {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+  }
+  .usages dd,
+  .reviews dd,
+  .marks dd {
+    margin: 0;
+  }
+  .marks > div {
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    align-items: start;
+  }
+  .sample {
+    display: inline-grid;
+    place-items: center;
+    min-width: 2rem;
+    font-weight: 700;
+  }
+  .example {
+    display: block;
+    margin-top: 4px;
+  }
+
+  .excluded {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .ex {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .ex h3 {
+    font-size: 1rem;
+  }
+  .ex p {
+    font-size: 0.9375rem;
+  }
+  .vlist {
+    list-style: none;
+    padding: 0 !important;
+    gap: 2px !important;
+    font-size: 0.875rem;
+  }
+
   .defs {
     margin: 0;
     padding: 0;
@@ -577,25 +809,34 @@ const toc = [
     padding: 14px 0;
     border-bottom: 1px solid var(--line);
   }
-  .def dt {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-weight: 700;
-  }
-  .def dd {
-    margin: 0;
-    color: var(--text-2);
-  }
   .stage-visual {
     display: grid;
     gap: 6px;
+    justify-items: start;
     padding-top: 2px;
   }
   .stage-name {
     display: flex;
     gap: 8px;
     font-size: 0.9375rem;
+  }
+  .stage-text {
+    display: grid;
+    gap: 4px;
+  }
+  .judged {
+    font-size: 0.875rem;
+  }
+  .judged .kicker {
+    font-size: 0.6875rem;
+    margin-right: 4px;
+  }
+
+  .submit {
+    display: inline-block;
+    color: var(--text);
+    text-decoration: none;
+    font-weight: 600;
   }
   .repo {
     padding: 12px 14px;
@@ -612,16 +853,24 @@ const toc = [
     .toc {
       position: static;
     }
-    .toc ol ol {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 14px;
+    .toc ol {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+      gap: 0 16px;
     }
-    .two {
+    .two,
+    .excluded {
       grid-template-columns: 1fr;
     }
     .def {
       grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 640px) {
+    .usages > div,
+    .reviews > div,
+    .marks > div {
+      grid-template-columns: 1fr;
+      gap: 4px;
     }
   }
 </style>

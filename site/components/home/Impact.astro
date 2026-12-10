@@ -1,0 +1,673 @@
+---
+/**
+ * Module 4 of the overview: where the value sits. The title states the two
+ * money classes (direct exposure, with safeguard). A treemap draws every
+ * exposed verifier with a reading as a tile with area in proportion to its
+ * value, grouped by risk level (default) or by use case, coloured by risk in
+ * both; tiles of immutable verifiers are hatched and carry a lock. Without
+ * JS only the risk grouping shows. A key contrasts the two classes.
+ *
+ * Under it, the non-TVL band: projects that hold no counted value but rely
+ * on BN254 for identity, randomness, bridges or solvency, grouped by their
+ * registry category. A folded table lists every verifier row.
+ */
+import { COUNTED_IMPACTS, USAGES, type Dashboard, type ProjectSummary, type VerifierRow } from '@lib/aggregate';
+import { MIGRATION_STAGES, type Impact, type Usage } from '@schema/registry';
+import { squarify, type Rect } from '../../charts/treemap';
+import ProjectIcon from '../ProjectIcon.astro';
+import RiskTag from '../RiskTag.astro';
+import { getStrings } from '../../i18n';
+import { DASH, percent, usdCompact, usdFull } from '../../utils/format';
+import { categoryGroups } from '../../utils/home';
+
+interface Props {
+  dashboard: Dashboard;
+  projects: ProjectSummary[];
+}
+const { dashboard: d, projects } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const m = t.overview.impact;
+const total = d.headline.usd;
+
+const direct = d.impacts.direct;
+const guarded = d.impacts.guarded;
+const title =
+  direct.usd !== null && guarded.usd !== null ? m.title(usdCompact(direct.usd, L), usdCompact(guarded.usd, L)) : m.titleNeutral;
+
+// ------------------------------------------------------------- treemap
+const items = d.counted.filter((r) => r.exposed && r.usd !== null && r.usd > 0);
+type Group = { id: string; impact?: Impact; usage?: Usage; name: string; members: VerifierRow[]; value: number };
+const sum = (rs: VerifierRow[]) => rs.reduce((s, r) => s + r.usd!, 0);
+const byRisk: Group[] = COUNTED_IMPACTS.map((impact) => {
+  const members = items.filter((r) => r.impact === impact);
+  return { id: impact, impact, name: t.risk[impact].name, members, value: sum(members) };
+}).filter((g) => g.value > 0);
+const byUse: Group[] = USAGES.map((usage) => {
+  const members = items.filter((r) => r.verifier.usage === usage);
+  return { id: usage, usage, name: t.usages[usage].name, members, value: sum(members) };
+})
+  .filter((g) => g.value > 0)
+  .sort((a, b) => b.value - a.value);
+
+/**
+ * `minW`: tile widths (percent of the box) that fit a label at mid and big
+ * size. `head`: height reserved for each group's label, in box units.
+ */
+function layout(groups: Group[], width: number, height: number, minW: { mid: number; big: number }, head: number) {
+  const outer = squarify(
+    groups.map((g) => ({ value: g.value, data: g })),
+    { x: 0, y: 0, w: width, h: height },
+  );
+  return outer.map((g) => {
+    const labelled = g.h > head * 2.5;
+    const inner: Rect = { x: g.x, y: g.y + (labelled ? head : 0), w: g.w, h: g.h - (labelled ? head : 0) };
+    const tiles = squarify(
+      g.data.members.map((r) => ({ value: r.usd!, data: r })),
+      inner,
+    ).map((tile) => {
+      const w = (tile.w / width) * 100;
+      const h = (tile.h / height) * 100;
+      const size = w >= minW.big && h >= 16 ? 'big' : w >= minW.mid && h >= 9 ? 'mid' : 'small';
+      return { row: tile.data, left: (tile.x / width) * 100, top: (tile.y / height) * 100, w, h, size };
+    });
+    return {
+      group: g.data,
+      labelled,
+      box: { left: (g.x / width) * 100, top: (g.y / height) * 100, w: (g.w / width) * 100, h: (g.h / height) * 100 },
+      head: (head / height) * 100,
+      tiles,
+    };
+  });
+}
+const views = [
+  { key: 'risk', groups: byRisk },
+  { key: 'use', groups: byUse },
+].map((v) => ({
+  ...v,
+  layouts: [
+    // The wide box is drawn at 640px and up, the tall one below.
+    { cls: 'wide', groups: layout(v.groups, 100, 46, { mid: 8, big: 16 }, 2.8) },
+    { cls: 'tall', groups: layout(v.groups, 100, 110, { mid: 24, big: 40 }, 7) },
+  ],
+}));
+const href = (r: VerifierRow) => `/projects/${r.project.id}/#${r.verifier.id}`;
+const share = (v: number) => (total ? percent(v / total, L) : '');
+const tileLabel = (r: VerifierRow) =>
+  [
+    `${r.project.name} (${r.verifier.name})`,
+    t.risk[r.impact as 'direct' | 'guarded'].name,
+    r.immutable && t.risk.immutable.name,
+    t.usages[r.verifier.usage].name,
+    `${usdFull(r.usd, L)}${total ? `, ${share(r.usd!)}` : ''}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+const hasImmutable = items.some((r) => r.immutable);
+
+// ------------------------------------------------------- non-TVL band
+const groups = categoryGroups(projects.filter((p) => p.level === 'non-tvl'));
+
+// ---------------------------------------------------------- raw table
+const tracked = d.counted.filter((r) => r.usd !== null).length;
+const untracked = d.counted.filter((r) => r.usd === null && r.status === 'untracked').length;
+const noData = d.counted.filter((r) => r.usd === null && r.status !== 'untracked').length;
+const riskOf = (r: VerifierRow) => (r.counted ? (r.impact as 'direct' | 'guarded') : 'non-tvl');
+const stageName = (r: VerifierRow) => (r.stageIndex < 0 ? t.stages.unknown.name : t.stages[MIGRATION_STAGES[r.stageIndex]!].name);
+const valueOf = (r: VerifierRow) =>
+  !r.counted ? DASH : r.usd !== null ? usdCompact(r.usd, L) : r.status === 'untracked' ? m.notTracked : m.noData;
+---
+
+<section class="impact panel" aria-labelledby="impact-title">
+  <header class="head">
+    <p class="eyebrow">{m.eyebrow}</p>
+    <h2 id="impact-title">{title}</h2>
+  </header>
+
+  {
+    items.length === 0 ? (
+      <p class="muted">{m.empty}</p>
+    ) : (
+      <div class="tm" data-ranged>
+        <div class="tm-head" data-ranges hidden>
+          <span class="tm-label" id="tm-group-label">
+            {m.groupBy}
+          </span>
+          <div class="seg-control" role="group" aria-labelledby="tm-group-label">
+            <button type="button" data-range="risk" aria-pressed="true">
+              {m.byRisk}
+            </button>
+            <button type="button" data-range="use" aria-pressed="false">
+              {m.byUse}
+            </button>
+          </div>
+        </div>
+
+        {views.map((view) => (
+          <div class="tm-panel" data-panel={view.key} hidden={view.key !== 'risk'}>
+            {view.layouts.map(({ cls, groups: gs }) => (
+              <div class={`tm-box ${cls}`} role="group" aria-label={m.ariaLabel}>
+                {gs.map((g) =>
+                  g.tiles.map((tile) => (
+                    <a
+                      class:list={['tile', `risk-${tile.row.impact}`, tile.size, { locked: tile.row.immutable }]}
+                      href={href(tile.row)}
+                      title={tileLabel(tile.row)}
+                      style={`left:${tile.left}%;top:${tile.top}%;width:${tile.w}%;height:${tile.h}%`}
+                    >
+                      {tile.size !== 'small' && (
+                        <span class="tile-text" aria-hidden="true">
+                          <span class="tile-name">
+                            {tile.size === 'big' && (
+                              <ProjectIcon id={tile.row.project.id} name={tile.row.project.name} size={16} />
+                            )}
+                            <span class="tile-n">{tile.row.project.name}</span>
+                          </span>
+                          <span class="tile-usd num">{usdCompact(tile.row.usd, L)}</span>
+                        </span>
+                      )}
+                      {tile.row.immutable && tile.size !== 'small' && (
+                        <svg class="lock" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+                          <rect x="2" y="5.2" width="8" height="5.8" rx="1" />
+                          <path d="M3.9 5.4V3.9a2.1 2.1 0 0 1 4.2 0v1.5" fill="none" stroke-width="1.5" />
+                        </svg>
+                      )}
+                      <span class="sr-only">{tileLabel(tile.row)}</span>
+                    </a>
+                  )),
+                )}
+                {gs
+                  .filter((g) => g.labelled)
+                  .map((g) => (
+                    <span
+                      class:list={['group-head', { narrow: g.box.w < 16 }]}
+                      style={`left:${g.box.left}%;top:${g.box.top}%;width:${g.box.w}%;height:${g.head}%`}
+                      title={`${g.group.name}: ${usdFull(g.group.value, L)}`}
+                      aria-hidden="true"
+                    >
+                      <span class="gh-name">{g.group.name}</span>
+                      <span class="gh-usd num">{usdCompact(g.group.value, L)}</span>
+                    </span>
+                  ))}
+                {gs.map((g) => (
+                  <span
+                    class="group-frame"
+                    style={`left:${g.box.left}%;top:${g.box.top}%;width:${g.box.w}%;height:${g.box.h}%`}
+                    aria-hidden="true"
+                  />
+                ))}
+              </div>
+            ))}
+            {view.key === 'use' && (
+              <ul class="use-key">
+                {view.groups.map((g) => (
+                  <li title={usdFull(g.value, L)}>
+                    <span class="name">{g.name}</span>
+                    <span class="num muted">
+                      {usdCompact(g.value, L)}
+                      {total ? ` · ${share(g.value)}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
+
+        <ul class="key">
+          {COUNTED_IMPACTS.map((impact) => {
+            const it = d.impacts[impact];
+            return (
+              it.usd !== null && (
+                <li class={`key-${impact}`}>
+                  <span class={`sw risk-${impact}`} aria-hidden="true" />
+                  <span>
+                    <strong>{t.risk[impact].name}</strong>{' '}
+                    <span class="num">({m.legendValue(usdCompact(it.usd, L), percent(it.share, L))})</span>
+                    <span class="def">{t.risk[impact].tip}</span>
+                  </span>
+                </li>
+              )
+            );
+          })}
+          {hasImmutable && (
+            <li class="key-immutable">
+              <span class="sw locked" aria-hidden="true" />
+              <span>
+                <strong>{t.risk.immutable.name}</strong>
+                <span class="def">{t.risk.immutable.tip}</span>
+              </span>
+            </li>
+          )}
+        </ul>
+      </div>
+    )
+  }
+
+  {
+    groups.length > 0 && (
+      <div class="nontvl">
+        <h3>
+          {m.nonTvl.title} <RiskTag level="non-tvl" size="sm" />
+        </h3>
+        <p class="note">{m.nonTvl.note}</p>
+        <ul class="cats">
+          {groups.map((g) => (
+            <li class="cat">
+              <p class="cat-name">{t.categories[g.category]}</p>
+              <ul class="cat-list">
+                {g.projects.map((p) => (
+                  <li>
+                    <a href={`/projects/${p.project.id}/`}>
+                      <ProjectIcon id={p.project.id} name={p.project.name} size={18} />
+                      <span>{p.project.name}</span>
+                    </a>
+                    <span class="fine">{p.usages.map((u) => t.usages[u].name).join(', ')}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
+  <div class="more">
+    {
+      d.rows.length > 0 && (
+        <details class="fold">
+          <summary>{m.raw(tracked, untracked, noData, d.uncounted.length)}</summary>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{m.col.verifier}</th>
+                  <th scope="col">{m.col.risk}</th>
+                  <th scope="col">{m.col.use}</th>
+                  <th scope="col" class="n">
+                    {m.col.usd}
+                  </th>
+                  <th scope="col">{m.col.stage}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.rows.map((r) => (
+                  <tr>
+                    <th scope="row">
+                      <a href={href(r)}>{r.project.name}</a> <span class="muted">{r.verifier.name}</span>
+                    </th>
+                    <td>
+                      <RiskTag level={riskOf(r)} size="sm" describe={false} />
+                      {r.counted && r.immutable && <RiskTag level="immutable" size="sm" describe={false} />}
+                    </td>
+                    <td>{t.usages[r.verifier.usage].name}</td>
+                    <td class="n num" title={r.counted && r.usd !== null ? usdFull(r.usd, L) : undefined}>
+                      {valueOf(r)}
+                    </td>
+                    <td>{stageName(r)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )
+    }
+    <a class="all" href="/projects/">{m.allLink(d.rows.length)}</a>
+  </div>
+</section>
+
+<style>
+  .impact {
+    display: grid;
+    gap: 18px;
+  }
+  .head {
+    display: grid;
+    gap: 8px;
+  }
+  .eyebrow {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  h2 {
+    font-size: clamp(1.375rem, 2.4vw, 1.75rem);
+    font-weight: 780;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .tm {
+    display: grid;
+    gap: 12px;
+  }
+  .tm-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .tm-head[hidden] {
+    display: none;
+  }
+  .tm-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .tm-panel {
+    display: grid;
+    gap: 12px;
+  }
+  .tm-panel[hidden] {
+    display: none;
+  }
+  .tm-box {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 100 / 46;
+    background: var(--surface);
+  }
+  .tm-box.tall {
+    display: none;
+    aspect-ratio: 100 / 110;
+  }
+  @media (max-width: 640px) {
+    .tm-box.wide {
+      display: none;
+    }
+    .tm-box.tall {
+      display: block;
+    }
+  }
+  .tile {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px solid var(--surface);
+    overflow: hidden;
+    text-decoration: none;
+    padding: 6px 7px;
+  }
+  /* Tiny tiles: no padding, which would widen them past their share. */
+  .tile.small {
+    padding: 0;
+  }
+  .tile:hover,
+  .tile:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: -2px;
+    z-index: 2;
+  }
+  .risk-direct {
+    background: var(--impact-direct);
+    color: var(--impact-direct-ink);
+  }
+  /* Quieter than direct, but distinct from the page in both themes. */
+  .risk-guarded {
+    background: color-mix(in srgb, var(--impact-guarded) 26%, var(--surface));
+    color: var(--risk-guarded-ink);
+  }
+  .tile.risk-guarded {
+    box-shadow: inset 0 0 0 1px var(--risk-guarded-line);
+  }
+  /* Immutable: a subtle diagonal hatch over the fill, and a lock in the corner. */
+  .locked {
+    background-image: repeating-linear-gradient(
+      135deg,
+      rgb(0 0 0 / 0.16) 0 2px,
+      transparent 2px 7px
+    );
+  }
+  .lock {
+    position: absolute;
+    right: 5px;
+    top: 5px;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 0;
+    opacity: 0.9;
+  }
+  .lock path {
+    stroke-width: 1.5;
+  }
+  .group-head {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text);
+    background: var(--surface);
+  }
+  .gh-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gh-usd {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .narrow .gh-usd {
+    display: none;
+  }
+  .group-frame {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid var(--surface);
+    pointer-events: none;
+    z-index: 1;
+  }
+  .tile-text {
+    display: grid;
+    gap: 1px;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    padding-right: 12px;
+  }
+  .tile-name {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 700;
+    min-width: 0;
+  }
+  .tile-n {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .tile-name :global(.icon) {
+    box-shadow: none;
+  }
+  .big .tile-text {
+    font-size: 0.875rem;
+  }
+  .big .tile-usd {
+    font-size: 1.125rem;
+    font-weight: 750;
+  }
+  .use-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8125rem;
+  }
+  .use-key li {
+    display: inline-flex;
+    gap: 6px;
+  }
+  .use-key .name {
+    font-weight: 650;
+  }
+
+  .key {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 10px 24px;
+    font-size: 0.875rem;
+  }
+  .key li {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .sw {
+    width: 14px;
+    height: 14px;
+    margin-top: 3px;
+    border-radius: 3px;
+  }
+  .sw.risk-guarded {
+    box-shadow: inset 0 0 0 1px var(--risk-guarded-line);
+  }
+  .sw.locked {
+    background-color: transparent;
+    background-image: repeating-linear-gradient(135deg, var(--text-2) 0 1.5px, transparent 1.5px 5px);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .def {
+    display: block;
+    color: var(--text-2);
+  }
+
+  .nontvl {
+    display: grid;
+    gap: 10px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    font-size: 1.0625rem;
+    font-weight: 720;
+  }
+  .note {
+    max-width: 72ch;
+    font-size: 0.9375rem;
+    color: var(--text-2);
+  }
+  .cats {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 10px;
+  }
+  .cat {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+  .cat-name {
+    margin-bottom: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .cat-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .cat-list li {
+    display: grid;
+  }
+  .cat-list a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+  .cat-list .fine {
+    padding-left: 26px;
+  }
+
+  .more {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+  }
+  .fold {
+    width: 100%;
+    font-size: 0.875rem;
+  }
+  .fold summary {
+    cursor: pointer;
+    color: var(--text-2);
+    font-weight: 600;
+    list-style: none;
+  }
+  .fold summary::-webkit-details-marker {
+    display: none;
+  }
+  .fold summary::before {
+    content: '▸ ';
+    color: var(--muted);
+  }
+  .fold[open] summary::before {
+    content: '▾ ';
+  }
+  .scroll {
+    overflow-x: auto;
+    margin-top: 10px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    padding: 6px 12px 6px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: middle;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  thead th {
+    font-weight: 650;
+    color: var(--muted);
+  }
+  tbody th a {
+    font-weight: 600;
+  }
+  td :global(.risk + .risk) {
+    margin-left: 4px;
+  }
+  .n {
+    text-align: right;
+  }
+  .all {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+</style>
+
+<script>
+  import '../../scripts/ranges';
+</script>

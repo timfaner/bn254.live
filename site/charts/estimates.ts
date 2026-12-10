@@ -33,13 +33,18 @@ export interface EstimateWindowInput<T> {
   claims: Estimate<T>[];
 }
 
-export interface EstimateChartOptions {
+export interface EstimateChartOptions<T = unknown> {
   /** Plot height in px; the y scale leaves `padTop` and `padBottom` free. */
   height: number;
   padTop: number;
   padBottom: number;
   /** Smallest span of the y axis in bits, so close values are not blown up. */
   minSpan: number;
+  /**
+   * A fixed y axis instead of one fitted to the values: [low, high, step]
+   * in bits. It still widens, by whole steps, to enclose every value.
+   */
+  domain?: readonly [number, number, number];
   /** Width of the SVG's viewBox (its height is `height`). */
   viewWidth: number;
   /** Label size: width = characters x charWidth + 2 x labelPad. */
@@ -50,7 +55,8 @@ export interface EstimateChartOptions {
   radius: number;
   /** Plot widths in px each layout must hold for. */
   layouts: Record<string, readonly [number, number]>;
-  claimText: (bits: number, count: number) => string;
+  /** `items` are the claims sharing the label (same day and value). */
+  claimText: (bits: number, count: number, items: T[]) => string;
   lineText: (bits: number) => string;
 }
 
@@ -66,6 +72,8 @@ export interface ClaimPoint<T> {
 
 export interface EstimateChart<T> {
   ticks: { v: number; y: number }[];
+  /** The y position (px) of a value in bits, for reference lines; null for an empty chart. */
+  bitsY: ((bits: number) => number) | null;
   xTicks: { date: string; fx: number }[];
   /** The reviewed line, in viewBox units; null when no reviewed estimate reaches the window. */
   line: {
@@ -101,6 +109,23 @@ export function mergeClaims<T>(claims: readonly Estimate<T>[]): { date: string; 
   return out;
 }
 
+/**
+ * Ticks every `step` bits from `low` to `high`, widened by whole steps to
+ * enclose every value with a bit to spare.
+ */
+export function domainTicks(values: readonly number[], [low, high, step]: readonly [number, number, number]): number[] {
+  if (step <= 0 || high < low) return [];
+  let lo = low;
+  let hi = high;
+  for (const v of values) {
+    while (v - 2 < lo) lo -= step;
+    while (v + 2 > hi) hi += step;
+  }
+  const ticks: number[] = [];
+  for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(+v.toPrecision(12));
+  return ticks;
+}
+
 /** Ticks enclosing every value with a bit to spare, at least `minSpan` wide. */
 export function bitTicks(values: readonly number[], minSpan: number): number[] {
   if (values.length === 0) return [];
@@ -114,12 +139,16 @@ export function bitTicks(values: readonly number[], minSpan: number): number[] {
   return rangeTicks(lo, hi, 4);
 }
 
-export function estimateChart<T>(input: EstimateWindowInput<T>, o: EstimateChartOptions): EstimateChart<T> {
+export function estimateChart<T>(input: EstimateWindowInput<T>, o: EstimateChartOptions<T>): EstimateChart<T> {
   const { from, to, carried, reviewed } = input;
   const merged = mergeClaims(input.claims);
   const values = [...(carried ? [carried.bits] : []), ...reviewed.map((e) => e.bits), ...merged.map((c) => c.bits)];
-  const ticks = bitTicks(values, o.minSpan);
-  const empty = { ticks: [], xTicks: [], line: null, trend: null, steps: [], claims: [], labels: {} };
+  const ticks = o.domain
+    ? values.length > 0
+      ? domainTicks(values, o.domain)
+      : []
+    : bitTicks(values, o.minSpan);
+  const empty = { ticks: [], bitsY: null, xTicks: [], line: null, trend: null, steps: [], claims: [], labels: {} };
   if (ticks.length === 0) return empty;
 
   const y = linear(ticks[0]!, ticks.at(-1)!, o.height - o.padBottom, o.padTop);
@@ -138,7 +167,7 @@ export function estimateChart<T>(input: EstimateWindowInput<T>, o: EstimateChart
     ...c,
     fx: fx(c.date),
     y: y(c.bits),
-    text: o.claimText(c.bits, c.items.length),
+    text: o.claimText(c.bits, c.items.length, c.items),
   }));
 
   // The reviewed line and what it must not be covered by: its segments and marks.
@@ -206,6 +235,7 @@ export function estimateChart<T>(input: EstimateWindowInput<T>, o: EstimateChart
 
   return {
     ticks: ticks.map((v) => ({ v, y: y(v) })),
+    bitsY: y,
     xTicks: dayTicks(from, to, 6).map((date) => ({ date, fx: fx(date) })),
     line,
     trend,

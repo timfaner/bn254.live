@@ -1,0 +1,65 @@
+name: Migration update
+description: Report a change in a tracked verifier's migration away from BN254.
+title: 'Migration update: '
+labels: ['migration-update']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the update. Stages are defined on the methodology page (Migration stages).
+        Only **Completed** (the BN254 path is switched off) removes a verifier from the total.
+        Every change needs at least one public source showing the new stage.
+  - type: input
+    id: project
+    attributes:
+      label: Project
+      description: The project id as in the page URL, e.g. `tornado-cash` in /projects/tornado-cash/.
+      placeholder: tornado-cash
+    validations:
+      required: true
+  - type: input
+    id: verifier
+    attributes:
+      label: Verifier
+      description: Which verifier this is about (listed on the project page). Leave empty if it applies to all of the project's verifiers.
+      placeholder: pool-verifier
+    validations:
+      required: false
+  - type: dropdown
+    id: stage
+    attributes:
+      label: New migration stage
+      options:
+        - no-response (no public acknowledgement yet)
+        - acknowledged (the team has publicly acknowledged the issue)
+        - plan-announced (a migration plan with a replacement is published)
+        - testnet (the replacement runs on a public testnet)
+        - audited (the replacement has a published audit)
+        - mainnet-live (the replacement is live; the BN254 path is still accepted)
+        - completed (the BN254 path is switched off)
+        - unknown (the sources do not establish the stage)
+    validations:
+      required: true
+  - type: input
+    id: evidence
+    attributes:
+      label: Evidence URL
+      description: A public announcement, transaction, audit, contract or documentation page showing the new stage.
+      placeholder: https://
+    validations:
+      required: true
+  - type: input
+    id: date
+    attributes:
+      label: Date of the change
+      description: When the new stage took effect (YYYY-MM-DD), if known.
+      placeholder: '2026-12-09'
+    validations:
+      required: false
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else, such as the new verifier's contract addresses or the migration target (e.g. BLS12-381, STARK).
+    validations:
+      required: false

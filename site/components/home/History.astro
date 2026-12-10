@@ -1,0 +1,115 @@
+---
+/**
+ * Module 6 of the overview, folded: the total over time. The summary states
+ * the first and the latest total; opening it shows the stacked area chart
+ * (AreaChart, as on the other pages, without its table) with a caveat that
+ * USD moves with token prices, and a link to the daily figures as CSV
+ * (/data/history.csv).
+ */
+import { COUNTED_IMPACTS, type Dashboard, type DayPoint } from '@lib/aggregate';
+import type { Finding } from '@schema/findings';
+import AreaChart from '../charts/AreaChart.astro';
+import { getStrings } from '../../i18n';
+import { SITE } from '../../config';
+import { notesFor } from '../../utils/data';
+import { chartMarkers } from '../../utils/markers';
+import { date, dayShort, usdCompact } from '../../utils/format';
+
+interface Props {
+  dashboard: Dashboard;
+  points: DayPoint[];
+  findings: Finding[];
+}
+const { dashboard: d, points, findings } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const h = t.overview.history;
+
+const notes = notesFor();
+const markers = chartMarkers(findings, notes);
+const layers = COUNTED_IMPACTS.map((impact) => {
+  const rows = d.counted.filter((r) => r.exposed && r.impact === impact);
+  return {
+    label: t.impacts[impact].name,
+    tone: impact,
+    impact,
+    // Its $0 every day means "not tracked", not "nothing there".
+    untracked:
+      rows.length > 0 && rows.every((r) => r.status === 'untracked') && points.every((p) => p.impacts[impact] === 0),
+  };
+});
+const series = points.map((p) => ({ date: p.date, values: COUNTED_IMPACTS.map((impact) => p.impacts[impact]) }));
+const first = points[0];
+const last = points.at(-1);
+const summary =
+  first && last && points.length > 1
+    ? h.summary(
+        usdCompact(first.total, L),
+        // Without the year only when both ends fall in the same one.
+        first.date.slice(0, 4) === last.date.slice(0, 4) ? dayShort(first.date, L) : date(first.date, L),
+        usdCompact(last.total, L),
+      )
+    : h.summaryPlain;
+const staleDays = points.reduce((n, p) => n + p.stale, 0);
+const inRange = (day: string) => first !== undefined && day >= first.date && day <= last!.date;
+---
+
+{
+  points.length > 0 && (
+    <details class="history panel">
+      <summary>{summary}</summary>
+      <div class="body">
+        <p class="fine">
+          {points.length === 1 ? h.single(date(first!.date, L), usdCompact(first!.total, L)) : h.caveat}
+          {staleDays > 0 && ` ${t.chart.staleDays(staleDays)}`}
+        </p>
+        <AreaChart
+          id="history"
+          points={series}
+          layers={layers}
+          markers={markers}
+          ranges={SITE.chartRanges}
+          ariaLabel={h.ariaLabel}
+          table={false}
+        />
+        {points.length > 1 &&
+          notes
+            .filter((n) => inRange(n.date))
+            .map((n) => <p class="fine">{t.chart.noteLine(date(n.date, L), n.text)}</p>)}
+        <p class="csv">
+          <a href="/data/history.csv" download>
+            {h.csv}
+          </a>
+        </p>
+      </div>
+    </details>
+  )
+}
+
+<style>
+  .history summary {
+    cursor: pointer;
+    font-weight: 650;
+    color: var(--text-2);
+    list-style: none;
+  }
+  .history summary::-webkit-details-marker {
+    display: none;
+  }
+  .history summary::before {
+    content: '▸ ';
+    color: var(--muted);
+  }
+  .history[open] summary::before {
+    content: '▾ ';
+  }
+  .body {
+    display: grid;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .csv {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+</style>

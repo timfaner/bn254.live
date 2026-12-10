@@ -47,6 +47,26 @@
   --impact-unaffected-soft: #eeeeee;
   --impact-unaffected-line: #5c5c5c;
 
+  /*
+   * Risk labels (RiskTag, ImpactBadge): pale fills with dark text, quieter
+   * than the chart fills above. Direct is brick red, guarded amber, non-TVL
+   * grey-violet; immutable is an outline only, combined with any of them.
+   */
+  --risk-direct-bg: #f9e4df;
+  --risk-direct-ink: #8a1f14;
+  --risk-direct-line: #ecc3bb;
+  --risk-guarded-bg: #fbefd6;
+  --risk-guarded-ink: #5e3b07;
+  --risk-guarded-line: #ecd4a2;
+  --risk-non-tvl-bg: #ecebf2;
+  --risk-non-tvl-ink: #45434f;
+  --risk-non-tvl-line: #d6d4e0;
+  --risk-immutable-ink: #8a1f14;
+  --risk-immutable-line: #8a1f14;
+
+  /* Footnotes and disclaimers (.fine): about 55% contrast, still readable. */
+  --fine: #6e7178;
+
   /* The stack diagram: BN254 and every brick that inherits from it. */
   --curve: #b42318;
   --curve-ink: #ffffff;
@@ -122,6 +142,20 @@
     --impact-unaffected-ink: #0b0d11;
     --impact-unaffected-soft: #25272b;
     --impact-unaffected-line: #a3a3a3;
+
+    --risk-direct-bg: #351814;
+    --risk-direct-ink: #f4b3a8;
+    --risk-direct-line: #5a2820;
+    --risk-guarded-bg: #30250e;
+    --risk-guarded-ink: #ecc98a;
+    --risk-guarded-line: #54401a;
+    --risk-non-tvl-bg: #23222b;
+    --risk-non-tvl-ink: #c2c0cf;
+    --risk-non-tvl-line: #3a3846;
+    --risk-immutable-ink: #f4b3a8;
+    --risk-immutable-line: #e0796b;
+
+    --fine: #858b96;
 
     --curve: #f97066;
     --curve-ink: #1a0503;
@@ -418,4 +452,143 @@ button {
   max-width: 72ch;
   font-size: 1.0625rem;
   color: var(--text-2);
+}
+
+/*
+ * Disclosure conventions. Each mark means one thing only:
+ *  - `*` after a number: a security estimate that is NOT peer reviewed
+ *    ("68*"). Unreviewed.astro renders it with its tooltip.
+ *  - `ⓘ`: a counting-boundary note (dependence, not expected loss; excluded
+ *    untracked verifiers; project versus verifier). InfoTip.astro.
+ *  - `.fine`: footnote and disclaimer text: small monospace at ~55% contrast.
+ * Tooltips are CSS only (no JS, CSP-safe): a `.tip-host` reveals its
+ * `.tip-bubble` on hover and on keyboard focus within; `data-align` on the
+ * host ('start' | 'end') anchors it to one side instead of centring it. Below 600px the
+ * bubble becomes a strip pinned to the bottom of the viewport, so it never
+ * overflows the screen. Hosts contain a <button>: never put one inside a link.
+ */
+.fine {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--fine);
+  letter-spacing: 0;
+}
+
+.fine a {
+  color: inherit;
+}
+
+.tip-host {
+  position: relative;
+  display: inline-block;
+  line-height: 1;
+}
+
+.tip-trigger {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: 1;
+  color: inherit;
+  cursor: help;
+}
+
+.tip-bubble {
+  /*
+   * display:none until shown, so a hidden bubble never widens the page; the
+   * trigger still names it through aria-describedby or aria-label.
+   */
+  display: none;
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 50%;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 32px));
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-2);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 450;
+  font-style: normal;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  transform: translateX(-50%);
+}
+
+.tip-host[data-align='start'] .tip-bubble {
+  left: -6px;
+  transform: none;
+}
+
+.tip-host[data-align='end'] .tip-bubble {
+  left: auto;
+  right: -6px;
+  transform: none;
+}
+
+.tip-host:hover .tip-bubble,
+.tip-host:focus-within .tip-bubble {
+  display: block;
+}
+
+@media (max-width: 600px) {
+  .tip-host .tip-bubble,
+  .tip-host[data-align] .tip-bubble {
+    position: fixed;
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+}
+
+/* ⓘ: small, muted until hovered or focused. */
+.infotip .tip-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 1.15em;
+  height: 1.15em;
+  margin-inline: 0.15em;
+  font-size: 0.85em;
+  color: var(--muted);
+  vertical-align: 0.05em;
+  border-radius: 50%;
+}
+
+.infotip .tip-trigger:hover,
+.infotip .tip-trigger:focus-visible {
+  color: var(--text);
+}
+
+/* `*` after an unreviewed estimate: raised, accent colour. */
+.unreviewed {
+  vertical-align: 0.45em;
+}
+
+.unreviewed .tip-trigger {
+  padding: 0 0.08em;
+  font-size: 0.72em;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+@media (forced-colors: active) {
+  .tip-bubble {
+    border-color: CanvasText;
+  }
 }
