@@ -1,0 +1,56 @@
+---
+/** Key for the stack diagram: what each kind of brick means. */
+import { getStrings } from '../../i18n';
+
+const t = getStrings(Astro.currentLocale);
+const s = t.stack;
+---
+
+<ul class="legend" aria-label={s.legend}>
+  <li><span class="sw sw-curve" aria-hidden="true" />{s.fails}</li>
+  <li><span class="sw sw-guard" aria-hidden="true" />{s.holds}</li>
+  <li><span class="sw sw-empty" aria-hidden="true" />{s.emptyKey}</li>
+  <li><span class="sw sw-funds" aria-hidden="true" />{s.fundsKey}</li>
+</ul>
+
+<style>
+  .legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 22px;
+    font-size: 0.8125rem;
+    color: var(--text-2);
+  }
+  .legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sw {
+    flex: none;
+    width: 22px;
+    height: 14px;
+  }
+  .sw-curve {
+    border-radius: 2px;
+    background: var(--curve-soft);
+    border: 1px solid var(--curve-line);
+    border-left: 4px solid var(--curve);
+  }
+  .sw-guard {
+    border-radius: 6px;
+    background: var(--guard-soft);
+    border: 1.5px solid var(--guard);
+  }
+  .sw-empty {
+    border-radius: 6px;
+    border: 1.5px dashed var(--line-strong);
+  }
+  .sw-funds {
+    border-radius: 3px;
+    background: var(--funds);
+  }
+</style>

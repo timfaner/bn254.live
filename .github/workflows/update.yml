@@ -1,0 +1,85 @@
+# Every 6 hours: collect live numbers, commit the snapshot, rebuild the site,
+# deploy it. The build job ends with a plain `site` artifact (dist/), so
+# moving to another host means replacing only the deploy job.
+name: Update data and deploy
+
+on:
+  schedule:
+    # Off the hour: scheduled runs at :00 are the most often delayed or dropped.
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs pushing snapshots at once would race; queue them instead.
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # push the snapshot commit
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      # Fails only if every collector failed; partial failures are recorded
+      # as stale values in the snapshot. Also thins history older than 7 days
+      # to one snapshot per day (deletes files, so commit with --all).
+      - run: npm run collect
+
+      - name: Commit snapshots
+        run: |
+          git add --all snapshots/
+          if git diff --cached --quiet; then
+            echo "No snapshot changes."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "data: snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+          # Someone may have pushed during the run; snapshots/ is bot-only, so a rebase is clean.
+          git pull --rebase
+          git push
+
+      - run: npm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: dist/
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: dist/
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

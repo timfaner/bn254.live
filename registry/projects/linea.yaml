@@ -1,0 +1,79 @@
+id: linea
+name: Linea
+category: rollup
+website: https://linea.build/
+description: >-
+  ZK rollup on Ethereum developed by Consensys. Stage 0 on ETHBEAT.
+verifiers:
+  - id: l1-verifier
+    name: L1 verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      Linea's prover ends in a gnark PLONK proof over BN254 (Aztec Ignition
+      SRS), which the PlonkVerifier on Ethereum checks before state is
+      finalised.
+    impactRationale: >-
+      ETHBEAT lists whitelisted operators as the only accounts that can submit
+      proofs and finalise state, and Linea says a forged proof alone cannot
+      finalise state. An attacker also needs an operator key. There is no
+      execution delay and upgrades take effect immediately, so the operator
+      whitelist is the only second line.
+    loss:
+      summary: Tokens held on Ethereum in Linea's canonical bridge.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: sole-gate
+    proofSystem: plonk
+    trustedSetup: aztec-ignition
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x0B3943f4B1397C7a9f268D8b84f127A78C66414C"
+        label: Linea verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x1d930e3Fac9fbc7026eC17962d2F57d558d37532"
+        label: PlonkVerifierFull (listed by ETHBEAT)
+    mitigations:
+      - type: permissioned-prover
+        note: Only whitelisted operators can submit proofs and finalise state.
+        independentOfCurve: true
+        actsBeforeLoss: true
+    nonDefences: []
+    precondition: An attacker also needs an operator key.
+    upgradeability: upgradeable
+    migration:
+      stage: acknowledged
+      note: >-
+        Linea said a forged proof alone cannot finalise state and promised a
+        proof-system roadmap and extra safeguards within the week; no roadmap
+        was found as of 2026-12-09. Linea's executive director said the team
+        will move to hash-based proofs as soon as it is safe to do so and hopes
+        to reach that part of the roadmap as early as 2027.
+      updatedAt: 2026-12-06
+    exposure:
+      source: l2beat
+      key: linea
+      note: >-
+        ETHBEAT canonically bridged value: tokens held on Ethereum in Linea's
+        canonical bridge (ETH in the LineaRollup, ERC-20s in the TokenBridge).
+        About $81M on 2026-12-09, of which about $42M is LINEA, Linea's own
+        token, held in the TokenBridge escrow; ETH is about $28M. Natively
+        minted and externally bridged tokens (about $143M) are excluded.
+    evidence:
+      - title: ETHBEAT, Linea (state validation, permissions, upgrades)
+        url: https://ethbeat.org/layer2s/projects/linea
+      - title: ETHBEAT ZK catalog, Linea prover verifiers and trusted setups
+        url: https://ethbeat.org/zk-catalog/lineaprover
+      - title: Linea statement on BN254
+        url: https://x.com/LineaBuild/status/2129588252923277581
+        date: 2026-12-06
+      - title: Linea executive director on hash-based proofs
+        url: https://x.com/0xcyp/status/2129591316740821283
+        date: 2026-12-06

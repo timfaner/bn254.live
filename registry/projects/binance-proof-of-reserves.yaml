@@ -1,0 +1,89 @@
+id: binance-proof-of-reserves
+name: Binance Proof of Reserves
+category: proof-of-reserves
+website: https://www.binance.com/en/proof-of-reserves
+description: >-
+  Binance publishes a proof of reserves each month. The liability side uses
+  zkMerkle: Groth16 proofs over BN254 (gnark) that the user balances in a
+  snapshot meet the circuit's rules and add up to the published totals, and a
+  Merkle tree in which each user can find their own entry. Reserves are shown
+  separately through wallet addresses, which this proof does not cover.
+verifiers:
+  - id: zkmerkle-verifier
+    name: zkMerkle verifier tool
+    curve: bn254
+    usage: solvency-proof
+    impact: direct
+    summary: >-
+      Binance's open-source verifier checks the published batch proofs,
+      Groth16 over BN254 with Poseidon hashing, against the published
+      verifying key and asset totals, and checks a user's own Merkle path.
+      Readers run it themselves on files Binance publishes each month.
+    impactRationale: >-
+      The proof exists to hold Binance to its liability claim, so the forger
+      that matters is the publisher. A forged proof could certify user
+      balances and totals that break the circuit's rules, and the verifier
+      would accept it. A user's own Merkle path shows only that their entry is
+      included; it cannot recompute other users' balances or find omitted
+      liabilities before readers accept the report. Re-running the verifier
+      repeats the same BN254 check. No funds move on this proof.
+    loss:
+      summary: >-
+        Readers' trust in Binance's liability claim: a forged proof could back
+        user balances and totals that do not meet the circuit's rules.
+      kind: attestation
+      owner: relying-parties
+    location: offchain-software
+    checks: proof
+    submitter: operator
+    status: live
+    proofRole: attestation
+    proofSystem: groth16
+    uses: []
+    dependsOn: []
+    contracts: []
+    mitigations:
+      - type: other
+        label: Per-user Merkle check
+        note: >-
+          Each user can recompute their own Merkle path from the published
+          root. It confirms only that their own entry is included and cannot
+          check other users or the totals.
+        independentOfCurve: true
+        actsBeforeLoss: false
+    nonDefences:
+      - type: offchain-recheck
+        note: >-
+          Anyone can re-run the verifier on the published files, but that
+          repeats the same Groth16 check over BN254.
+    precondition: >-
+      Only Binance publishes the official report, so a forged proof misleads
+      readers only if it is published through Binance's own channel.
+    upgradeability: unknown
+    migration:
+      stage: unknown
+      note: >-
+        No plan to move the proofs off BN254 was found. Binance publishes the
+        verifier, circuits and verifying key itself; release control, notice
+        and emergency measures were not established. The repository's keygen
+        creates the Groth16 keys in a single local setup run; whether the
+        published keys came from such a run, and so whether Binance could
+        already forge proofs, was not confirmed.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        The proof makes a claim and releases no funds. Binance's reserves and
+        user balances are not attributed to it.
+    evidence:
+      - title: Binance FAQ, how to verify the proof of reserves with zk-SNARKs and the verifier tool
+        url: https://www.binance.com/en/support/faq/detail/815b25f0cb054bdd9d35eccc408fe981
+        date: 2026-11-02
+      - title: Binance, proof of reserves page
+        url: https://www.binance.com/en/proof-of-reserves
+      - title: zkmerkle-proof-of-solvency README (Groth16 over BN254 via gnark)
+        url: https://github.com/binance/zkmerkle-proof-of-solvency/blob/37aa191eaf2da7814433c906475ad87e9d05f684/README.md
+      - title: zkmerkle-proof-of-solvency verifier (batch and user proof checks)
+        url: https://github.com/binance/zkmerkle-proof-of-solvency/blob/37aa191eaf2da7814433c906475ad87e9d05f684/src/verifier/main.go
+      - title: zkmerkle-proof-of-solvency keygen (single groth16.Setup run)
+        url: https://github.com/binance/zkmerkle-proof-of-solvency/blob/37aa191eaf2da7814433c906475ad87e9d05f684/src/keygen/main.go#L42

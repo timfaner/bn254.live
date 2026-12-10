@@ -1,0 +1,64 @@
+# Trusted setups (structured reference strings) named by the `trustedSetup`
+# of verifiers and shared components. One entry per setup; everything with
+# the same id shares it. `name` is what the site shows: the ceremony's name
+# where a registry file names one, otherwise "<Project> circuit setup". Every
+# id used in registry/projects/ or registry/components/ must be listed here,
+# and every entry must be used by a verifier or a component.
+
+# Named "Aztec Ignition SRS" in projects/base, linea, lighter, mantle,
+# zksync-era and components/succinct-sp1.
+- id: aztec-ignition
+  name: Aztec Ignition
+
+# components/openvm.yaml: an SRS built from the first 71 Perpetual Powers of
+# Tau contributions, used for OpenVM's Halo2 KZG wrapper (and so by Scroll).
+- id: halo2-kzg-ppot
+  name: Perpetual Powers of Tau (Halo2 KZG)
+
+# components/risc-zero.yaml: the v3.1.0 Groth16 setup (also named by Taiko's
+# RISC Zero verifier).
+- id: risc0-groth16-v3-1
+  name: RISC Zero Groth16 setup (v3.1.0)
+
+# Project-specific Groth16 setups; the project files name no ceremony.
+- id: hinkal
+  name: Hinkal circuit setup
+
+- id: privacy-pools-v1
+  name: Privacy Pools v1 circuit setup
+
+- id: privacy-pools-v2
+  name: Privacy Pools v2 circuit setup
+
+- id: railgun
+  name: RAILGUN circuit setup
+
+- id: tornado-cash
+  name: Tornado Cash circuit setup
+
+# Ceremonies that docs/research names, with a source, for verifiers not yet in
+# the registry. The validator rejects a setup that nothing uses, so each stays
+# commented out until the first verifier or component that names it is added;
+# uncomment it in the same change.
+#
+# Sui zkLogin (projects/sui-zklogin): a Groth16 circuit-specific ceremony on
+# top of Perpetual Powers of Tau contribution 81, with 111 contributions
+# (2023-09). docs/research/06;
+# https://docs.sui.io/sui-stack/zklogin-integration/zklogin
+- id: sui-zklogin
+  name: Sui zkLogin ceremony
+#
+# Aptos Keyless: two circuit-specific Groth16 ceremonies (the first with over
+# 140 participants); which one the current verifying key comes from is not
+# fully verified, so no ceremony is named. docs/research/06;
+# https://aptos.guide/build/guides/aptos-keyless/other
+# - id: aptos-keyless
+#   name: Aptos Keyless circuit setup
+#
+# SP1 Groth16 wrapper: Succinct's circuit ceremony for a given SP1 release;
+# the match of each mainnet version's transcript and verifying key is not
+# verified. components/succinct-sp1.yaml names aztec-ignition, which fits
+# only the PLONK wrapper. docs/research/03;
+# https://github.com/succinctlabs/semaphore-gnark-11/blob/main/MODERATOR.md
+- id: sp1-groth16
+  name: SP1 Groth16 circuit setup

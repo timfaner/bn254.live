@@ -1,0 +1,656 @@
+---
+/**
+ * Stacked area time series, rendered at build time. The plot is an SVG
+ * stretched to the box (strokes do not scale); axis labels, markers and the
+ * hover read-out are HTML positioned in percent, so text stays legible at any
+ * width. Works without JS: JS only adds range buttons and the read-out.
+ *
+ * One point draws as a single stacked column. Markers outside the drawn
+ * range are left out. An optional "lead" slot shares the range buttons' row.
+ */
+import ImpactShape from '../ImpactShape.astro';
+import { addDays, dayScale, dayTicks, linear, zeroBasedTicks } from '../../charts/scale';
+import { bandPath, linePath, stack } from '../../charts/paths';
+import { assignRows, edgeAlign } from '../../charts/labels';
+import type { Layer, Marker, Point } from '../../charts/types';
+import { getStrings } from '../../i18n';
+import { date as fmtDate, dayShort, usdCompact, usdFull } from '../../utils/format';
+
+interface Props {
+  id: string;
+  points: Point[];
+  layers: Layer[];
+  markers?: Marker[];
+  /** Range buttons in days; only those shorter than the data are offered. */
+  ranges?: number[];
+  /** Plot height in CSS px. */
+  height?: number;
+  ariaLabel: string;
+  /** Collapsible table of every value under the chart. */
+  table?: boolean;
+}
+
+const { id, points, layers, markers = [], ranges = [], height = 260, ariaLabel, table = true } = Astro.props;
+// Slot "lead": one line shown beside the range buttons (the overview's change line).
+const hasLead = Astro.slots.has('lead');
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const W = 1000;
+const H = 300;
+
+function render(pts: Point[]) {
+  const first = pts[0]!.date;
+  const last = pts.at(-1)!.date;
+  const single = pts.length === 1;
+  const totals = pts.map((p) => p.values.reduce((a, b) => a + b, 0));
+  const ticks = zeroBasedTicks(Math.max(...totals), 4);
+  const y = linear(0, ticks.at(-1)!, H, 0);
+  const x = dayScale(first, last, 0, W);
+  const stacked = stack(pts.map((p) => p.values));
+
+  const bands = stacked.map((series, k) => {
+    if (single) {
+      const [lo, hi] = series[0]!;
+      return { tone: layers[k]!.tone, d: `M470 ${y(hi)} H530 V${y(lo)} H470 Z`, edge: '' };
+    }
+    const upper = series.map(([, hi], i) => [x(pts[i]!.date), y(hi)] as const);
+    const lower = series.map(([lo], i) => [x(pts[i]!.date), y(lo)] as const);
+    // A layer with no value anywhere draws nothing (not even its edge on top of the stack).
+    const empty = series.every(([lo, hi]) => hi - lo <= 0);
+    return { tone: layers[k]!.tone, d: empty ? '' : bandPath(upper, lower), edge: empty ? '' : linePath(upper) };
+  });
+
+  // Letters at the right end of bands thick enough to hold one.
+  const lastBand = stacked.map((series) => series.at(-1)!);
+  const ends = layers
+    .map((layer, k) => {
+      const [lo, hi] = lastBand[k]!;
+      return { layer, mid: (y(lo) + y(hi)) / 2, thick: y(lo) - y(hi) };
+    })
+    .filter((e) => !single && e.layer.impact && e.thick > 22);
+
+  const tickDays = single ? [first] : dayTicks(first, last, 6);
+  const yearTicks = tickDays.length > 1 && tickDays.every((d) => d.endsWith('-01-01'));
+  const xTicks = tickDays.map((d) => {
+    const left = (x(d) / W) * 100;
+    return { left, align: edgeAlign(left), label: yearTicks ? d.slice(0, 4) : dayShort(d, L) };
+  });
+  const yTicks = ticks.map((v) => ({ top: (y(v) / H) * 100, label: usdCompact(v, L), v }));
+
+  const inRange = markers.filter((m) => m.date >= first && m.date <= last);
+  const markerX = inRange.map((m) => (x(m.date) / W) * 100);
+  const rows = assignRows(markerX, 4.5, 4);
+  const marks = inRange.map((m, i) => ({ ...m, left: markerX[i]!, row: rows[i]!, align: edgeAlign(markerX[i]!, 2) }));
+
+  const hover = {
+    x: pts.map((p) => +((x(p.date) / W) * 100).toFixed(2)),
+    d: pts.map((p) => fmtDate(p.date, L)),
+    v: pts.map((p) => p.values.filter((_, k) => !layers[k]?.untracked)),
+  };
+  return { first, last, single, bands, ends, xTicks, yTicks, marks, rows: Math.max(0, ...rows) + 1, hover, y };
+}
+
+const panels =
+  points.length === 0
+    ? []
+    : [
+        ...ranges
+          .filter((r) => points.length > 0 && points[0]!.date < addDays(points.at(-1)!.date, -r + 1))
+          .map((r) => {
+            const from = addDays(points.at(-1)!.date, -r + 1);
+            return { key: String(r), label: t.chart.rangeDays(r), view: render(points.filter((p) => p.date >= from)) };
+          }),
+        { key: 'all', label: t.chart.rangeAll, view: render(points) },
+      ];
+// The read-out lists only layers with a tracked figure (same filter as hover.v).
+const layerLabels = layers.filter((l) => !l.untracked).map((l) => l.label);
+const listMarkers = markers.filter(
+  (m) => points.length > 0 && m.date >= points[0]!.date && m.date <= points.at(-1)!.date,
+);
+// Same-day research entries share one marker: say both numbers.
+const findingMarkers = listMarkers.filter((m) => m.kind === 'finding');
+const eventCounts = {
+  entries: findingMarkers.reduce((n, m) => n + (m.count ?? 1), 0),
+  markers: findingMarkers.length,
+  notes: listMarkers.length - findingMarkers.length,
+};
+---
+
+<div class="ac" id={id} data-area-chart data-ranged style={`--h:${height}px`}>
+  {
+    panels.length === 0 ? (
+      <p class="ac-empty">{t.chart.noData}</p>
+    ) : (
+      <>
+        {(panels.length > 1 || hasLead) && (
+          <div class="ac-top">
+            <slot name="lead" />
+            {panels.length > 1 && (
+              <div class="ac-ranges seg-control" role="group" aria-label={t.chart.range} data-ranges hidden>
+                {panels.map((p) => (
+                  <button type="button" data-range={p.key} aria-pressed={p.key === 'all' ? 'true' : 'false'}>
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {panels.map(({ key, view }) => (
+          <div class="ac-panel" data-panel={key} hidden={key !== 'all'}>
+            <div class="ac-grid">
+              <div class="ac-y" aria-hidden="true">
+                {view.yTicks.map((tk) => (
+                  <span style={`top:${tk.top}%`}>{tk.label}</span>
+                ))}
+              </div>
+              <div
+                class="ac-plot"
+                data-hover={JSON.stringify(view.hover)}
+                data-labels={JSON.stringify(layerLabels)}
+                data-total={layers.length > 1 ? t.chart.total : ''}
+              >
+                <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={ariaLabel}>
+                  {view.yTicks.map((tk) => (
+                    <line class="grid" x1="0" x2={W} y1={view.y(tk.v)} y2={view.y(tk.v)} vector-effect="non-scaling-stroke" />
+                  ))}
+                  {view.bands.map((b) => (
+                    <path class={`band tone-${b.tone}`} d={b.d} />
+                  ))}
+                  {view.bands.map((b) =>
+                    b.edge ? <path class={`edge tone-${b.tone}`} d={b.edge} vector-effect="non-scaling-stroke" /> : null,
+                  )}
+                  {view.marks.map((m) => (
+                    <line
+                      class={`mark ${m.kind}`}
+                      x1={(m.left / 100) * W}
+                      x2={(m.left / 100) * W}
+                      y1="0"
+                      y2={H}
+                      vector-effect="non-scaling-stroke"
+                    />
+                  ))}
+                </svg>
+                {view.ends.map((e) => (
+                  <span class={`ac-end tone-${e.layer.tone}`} style={`top:${(e.mid / H) * 100}%`} aria-hidden="true">
+                    {e.layer.impact && <ImpactShape impact={e.layer.impact} size={10} ink />}
+                  </span>
+                ))}
+                <div class="ac-guide" hidden></div>
+                <div class="ac-readout" hidden></div>
+              </div>
+              <div></div>
+              <div class="ac-x" aria-hidden="true">
+                {view.xTicks.map((tk) => (
+                  <span class={`al-${tk.align}`} style={`left:${tk.left}%`}>
+                    {tk.label}
+                  </span>
+                ))}
+              </div>
+              {view.marks.length > 0 && (
+                <>
+                  <div></div>
+                  <div class="ac-marks" style={`height:${view.rows * 20}px`}>
+                    {view.marks.map((m) =>
+                      m.href ? (
+                        <a
+                          class={`mk ${m.kind} al-${m.align}`}
+                          href={m.href}
+                          style={`left:${m.left}%;top:${m.row * 20}px`}
+                          title={`${fmtDate(m.date, L)}: ${m.text}`}
+                        >
+                          {m.label}
+                        </a>
+                      ) : (
+                        <span
+                          class={`mk ${m.kind} al-${m.align}`}
+                          style={`left:${m.left}%;top:${m.row * 20}px`}
+                          title={`${fmtDate(m.date, L)}: ${m.text}`}
+                        >
+                          {m.label}
+                        </span>
+                      ),
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {layers.length > 1 && (
+          <ul class="ac-legend">
+            {layers.map((l) => (
+              <li>
+                <span class={`swatch tone-${l.tone}`} aria-hidden="true">
+                  {l.impact && <ImpactShape impact={l.impact} size={9} ink />}
+                </span>
+                {l.label}
+                {l.untracked && <span class="muted">({t.table.untracked})</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {listMarkers.length > 0 && (
+          <details class="ac-more">
+            <summary>{t.chart.events(eventCounts.entries, eventCounts.markers, eventCounts.notes)}</summary>
+            <ol class="ac-events">
+              {listMarkers.map((m) => (
+                <li>
+                  <span class={`mk static ${m.kind}`} aria-hidden="true">
+                    {m.label}
+                  </span>
+                  <span class="when">{fmtDate(m.date, L)}</span>
+                  {m.kind === 'note' && <span class="kind">{t.chart.dataNote}: </span>}
+                  {m.href ? <a href={m.href}>{m.text}</a> : <span>{m.text}</span>}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
+
+        {table && (
+          <details class="ac-more">
+            <summary>{t.chart.figures}</summary>
+            <div class="ac-table-wrap">
+              <table class="ac-table num">
+                <thead>
+                  <tr>
+                    <th scope="col">{t.chart.date}</th>
+                    {layers.map((l) => (
+                      <th scope="col">{l.label}</th>
+                    ))}
+                    {layers.length > 1 && <th scope="col">{t.chart.total}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...points].reverse().map((p) => (
+                    <tr>
+                      <th scope="row">{fmtDate(p.date, L)}</th>
+                      {p.values.map((v, k) =>
+                        layers[k]?.untracked ? (
+                          <td class="muted">{t.table.untracked}</td>
+                        ) : (
+                          <td title={usdFull(v, L)}>{usdCompact(v, L)}</td>
+                        ),
+                      )}
+                      {layers.length > 1 && <td>{usdCompact(p.values.reduce((a, b) => a + b, 0), L)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+      </>
+    )
+  }
+</div>
+
+<script>
+  import '../../scripts/ranges';
+
+  const usd = new Intl.NumberFormat(document.documentElement.lang || undefined, {
+    style: 'currency',
+    currency: 'USD',
+    notation: 'compact',
+    maximumSignificantDigits: 3,
+  });
+
+  for (const chart of document.querySelectorAll<HTMLElement>('[data-area-chart]')) {
+    // Hover read-out: nearest day under the pointer.
+    for (const plot of chart.querySelectorAll<HTMLElement>('[data-hover]')) {
+      const data = JSON.parse(plot.dataset.hover!) as { x: number[]; d: string[]; v: number[][] };
+      const labels = JSON.parse(plot.dataset.labels ?? '[]') as string[];
+      const totalLabel = plot.dataset.total;
+      const guide = plot.querySelector<HTMLElement>('.ac-guide')!;
+      const readout = plot.querySelector<HTMLElement>('.ac-readout')!;
+      plot.addEventListener('pointermove', (event) => {
+        const box = plot.getBoundingClientRect();
+        const at = ((event.clientX - box.left) / box.width) * 100;
+        let i = 0;
+        for (let k = 1; k < data.x.length; k++) {
+          if (Math.abs(data.x[k]! - at) < Math.abs(data.x[i]! - at)) i = k;
+        }
+        const left = data.x[i]!;
+        guide.style.left = `${left}%`;
+        guide.hidden = false;
+        const values = data.v[i]!;
+        const lines = values.map((v, k) => `${labels[k] ?? ''} ${usd.format(v)}`);
+        if (totalLabel) lines.push(`${totalLabel} ${usd.format(values.reduce((a, b) => a + b, 0))}`);
+        readout.replaceChildren();
+        const head = document.createElement('strong');
+        head.textContent = data.d[i]!;
+        readout.append(head);
+        for (const line of lines.reverse()) {
+          const row = document.createElement('span');
+          row.textContent = line;
+          readout.append(row);
+        }
+        readout.style.left = left > 60 ? '' : `calc(${left}% + 10px)`;
+        readout.style.right = left > 60 ? `calc(${100 - left}% + 10px)` : '';
+        readout.hidden = false;
+      });
+      plot.addEventListener('pointerleave', () => {
+        guide.hidden = true;
+        readout.hidden = true;
+      });
+    }
+  }
+</script>
+
+<style>
+  .ac {
+    display: grid;
+    gap: 10px;
+  }
+  .ac-empty {
+    padding: 40px 0;
+    color: var(--muted);
+  }
+  .ac-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .ac-ranges {
+    margin-left: auto;
+  }
+  .ac-grid {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .ac-y {
+    position: relative;
+    height: var(--h);
+    font-size: 0.6875rem;
+    color: var(--muted);
+  }
+  .ac-y span {
+    position: absolute;
+    right: 8px;
+    transform: translateY(-50%);
+    white-space: nowrap;
+  }
+  .ac-plot {
+    position: relative;
+    height: var(--h);
+    touch-action: pan-y;
+  }
+  .ac-plot svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .grid {
+    stroke: var(--line);
+    stroke-width: 1;
+  }
+  .band.tone-direct {
+    fill: color-mix(in srgb, var(--impact-direct) 70%, transparent);
+  }
+  .band.tone-guarded {
+    fill: color-mix(in srgb, var(--impact-guarded) 62%, transparent);
+  }
+  .band.tone-unaffected {
+    fill: color-mix(in srgb, var(--impact-unaffected) 62%, transparent);
+  }
+  .band.tone-one {
+    fill: color-mix(in srgb, var(--text-2) 16%, transparent);
+  }
+  .edge {
+    fill: none;
+    stroke-width: 1.5;
+  }
+  .edge.tone-direct {
+    stroke: var(--impact-direct);
+  }
+  .edge.tone-guarded {
+    stroke: var(--impact-guarded);
+  }
+  .edge.tone-unaffected {
+    stroke: var(--impact-unaffected);
+  }
+  .edge.tone-one {
+    stroke: var(--text-2);
+  }
+  .mark {
+    stroke-width: 1;
+  }
+  .mark.finding {
+    stroke: var(--accent);
+    stroke-dasharray: 4 3;
+  }
+  .mark.note {
+    stroke: var(--muted);
+    stroke-dasharray: 1 3;
+  }
+  .ac-end {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    right: 4px;
+    transform: translateY(-50%);
+    font-size: 0.6875rem;
+    font-weight: 800;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 3px;
+    pointer-events: none;
+  }
+  .ac-end.tone-direct {
+    background: var(--impact-direct);
+    color: var(--impact-direct-ink);
+  }
+  .ac-end.tone-guarded {
+    background: var(--impact-guarded);
+    color: var(--impact-guarded-ink);
+  }
+  .ac-end.tone-unaffected {
+    background: var(--impact-unaffected);
+    color: var(--impact-unaffected-ink);
+  }
+  .ac-guide {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--text);
+    pointer-events: none;
+  }
+  .ac-readout {
+    position: absolute;
+    top: 6px;
+    display: grid;
+    gap: 1px;
+    padding: 6px 8px;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+    pointer-events: none;
+  }
+  .ac-x,
+  .ac-marks {
+    position: relative;
+    height: 22px;
+    font-size: 0.6875rem;
+    color: var(--muted);
+    border-top: 1px solid var(--line-strong);
+  }
+  .ac-marks {
+    border-top: 0;
+    margin-top: 2px;
+  }
+  .ac-x span {
+    position: absolute;
+    top: 5px;
+    white-space: nowrap;
+  }
+  .al-middle {
+    transform: translateX(-50%);
+  }
+  .al-end {
+    transform: translateX(-100%);
+  }
+  .mk {
+    position: absolute;
+    display: inline-grid;
+    place-items: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 3px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    border-radius: 3px;
+    text-decoration: none;
+  }
+  .mk.al-middle {
+    transform: translateX(-50%);
+  }
+  .mk.finding {
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    background: var(--surface);
+  }
+  .mk.note {
+    color: var(--muted);
+    border: 1px dotted var(--muted);
+    background: var(--surface);
+    font-style: italic;
+  }
+  .mk.static {
+    position: static;
+    transform: none;
+  }
+  .ac-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin: 4px 0 0;
+    padding: 0 0 0 52px;
+    list-style: none;
+    font-size: 0.8125rem;
+    color: var(--text-2);
+  }
+  .ac-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    font-size: 0.625rem;
+    font-weight: 800;
+  }
+  .swatch.tone-direct {
+    background: var(--impact-direct);
+    color: var(--impact-direct-ink);
+  }
+  .swatch.tone-guarded {
+    background: var(--impact-guarded);
+    color: var(--impact-guarded-ink);
+  }
+  .swatch.tone-unaffected {
+    background: var(--impact-unaffected);
+    color: var(--impact-unaffected-ink);
+  }
+  .ac-more {
+    font-size: 0.8125rem;
+  }
+  .ac-more summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-size: 0.6875rem;
+    list-style: none;
+  }
+  .ac-more summary::-webkit-details-marker {
+    display: none;
+  }
+  .ac-more summary::before {
+    content: '+ ';
+  }
+  .ac-more[open] summary::before {
+    content: '− ';
+  }
+  .ac-events {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .ac-events li {
+    display: grid;
+    grid-template-columns: auto 7.5em 1fr;
+    gap: 2px 10px;
+    align-items: baseline;
+  }
+  .ac-events .when {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .ac-events .kind {
+    display: none;
+  }
+  .ac-table-wrap {
+    max-height: 320px;
+    overflow: auto;
+    margin-top: 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+  }
+  .ac-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .ac-table th,
+  .ac-table td {
+    padding: 4px 10px;
+    text-align: right;
+    border-bottom: 1px solid var(--line);
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  .ac-table th[scope='row'],
+  .ac-table thead th:first-child {
+    text-align: left;
+  }
+  .ac-table thead th {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    font-weight: 650;
+    color: var(--muted);
+  }
+  @media (max-width: 600px) {
+    .ac-grid {
+      grid-template-columns: 40px minmax(0, 1fr);
+    }
+    .ac-legend {
+      padding-left: 40px;
+    }
+    .ac-events li {
+      grid-template-columns: auto 1fr;
+    }
+    .ac-events li > :last-child {
+      grid-column: 2;
+    }
+  }
+</style>

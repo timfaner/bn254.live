@@ -1,0 +1,627 @@
+---
+import Base from '../layouts/Base.astro';
+import MigrationSteps from '../components/MigrationSteps.astro';
+import UsageIcon from '../components/UsageIcon.astro';
+import Explainer from '../components/stack/Explainer.astro';
+import { USAGES } from '@lib/aggregate';
+import { getData } from '../utils/data';
+import { COUNTED_LOSS_KINDS, LossKind, MIGRATION_STAGES, NonDefenceType } from '@schema/registry';
+import { getStrings } from '../i18n';
+import ReviewBadge from '../components/ReviewBadge.astro';
+import { DATA_NOTES, QUESTIONS, SITE, repoLink } from '../config';
+import { date } from '../utils/format';
+
+const t = getStrings(Astro.currentLocale);
+const { dashboard: d, links } = getData();
+const used = new Set(d.rows.map((r) => r.verifier.usage));
+const m = t.methodology;
+const s = m.sections;
+const registryLink = repoLink('registry/projects');
+// Emitted into the HTML while SITE.repoUrl is unset, so the gap is easy to find.
+const REPO_TODO = '<!-- TODO: repo URL (set SITE.repoUrl in site/config.ts) -->';
+
+const counted = new Set<LossKind>(COUNTED_LOSS_KINDS);
+
+/**
+ * The page in three parts: each part is an h2 and its sections are h3s.
+ * Other pages link to section ids (#impact, #stages, #charts, #research,
+ * #contribute), so keep them stable. #components and #setups sit on the
+ * paragraphs where those former sections were folded in.
+ */
+const toc = [
+  {
+    id: 'part-number',
+    title: m.parts.number,
+    sections: [
+      ['structure', s.structure.title],
+      ['measure', s.measure.title],
+      ['meaning', s.meaning.title],
+    ],
+  },
+  {
+    id: 'part-impact',
+    title: m.parts.impact,
+    sections: [
+      ['impact', s.impact.title],
+      ['usage', s.usage.title],
+      ['stages', s.stages.title],
+    ],
+  },
+  {
+    id: 'part-data',
+    title: m.parts.data,
+    sections: [
+      ['sources', s.sources.title],
+      ['cadence', s.cadence.title],
+      ['charts', s.charts.title],
+      ['research', s.research.title],
+      ['contribute', s.contribute.title],
+    ],
+  },
+] as const;
+---
+
+<Base title={`${m.title} · ${t.site.titleSuffix}`} description={m.metaDescription}>
+  <div class="wrap page">
+    <header class="intro">
+      <h1>{m.title}</h1>
+      <p class="lead">{m.lead}</p>
+    </header>
+
+    <div class="layout">
+      <nav class="toc" aria-labelledby="toc-title">
+        <p id="toc-title" class="kicker">{m.toc}</p>
+        <ol>
+          {
+            toc.map((part) => (
+              <li>
+                <a class="part-link" href={`#${part.id}`}>
+                  {part.title}
+                </a>
+                <ol>
+                  {part.sections.map(([id, title]) => (
+                    <li>
+                      <a href={`#${id}`}>{title}</a>
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))
+          }
+        </ol>
+      </nav>
+
+      <div class="prose">
+        <section id="part-number" class="part" aria-labelledby="part-number-h">
+          <h2 id="part-number-h">{m.parts.number}</h2>
+
+          <section id="structure" aria-labelledby="structure-h">
+            <h3 id="structure-h">{s.structure.title}</h3>
+            <p set:html={s.structure.intro} />
+            <p set:html={s.structure.verifiers} />
+            <ol class="questions">
+              {
+                QUESTIONS.map((key) => (
+                  <li>
+                    <strong>{t.questions[key].heading}</strong> <span set:html={s.structure.questions[key]} />
+                  </li>
+                ))
+              }
+            </ol>
+            <p id="components" set:html={s.structure.components} />
+            <p id="setups" set:html={s.structure.setups} />
+          </section>
+
+          <section id="measure" aria-labelledby="measure-h">
+            <h3 id="measure-h">{s.measure.title}</h3>
+            {s.measure.paras.map((p) => <p set:html={p} />)}
+            <table class="ref kinds">
+              <caption>{s.measure.kindsCaption}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{s.measure.kindsCols.kind}</th>
+                  <th scope="col">{s.measure.kindsCols.def}</th>
+                  <th scope="col">{s.measure.kindsCols.counted}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  LossKind.options.map((kind) => (
+                    <tr>
+                      <th scope="row">{t.lossKinds[kind].name}</th>
+                      <td>{t.lossKinds[kind].def}</td>
+                      <td class:list={['in-total', { no: !counted.has(kind) }]}>
+                        {counted.has(kind) ? s.measure.counted : s.measure.notCounted}
+                      </td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </section>
+
+          <section id="meaning" aria-labelledby="meaning-h">
+            <h3 id="meaning-h">{s.meaning.title}</h3>
+            <div class="two">
+              <div>
+                <h4>{s.meaning.does}</h4>
+                <ul>{s.meaning.doesList.map((li) => <li>{li}</li>)}</ul>
+              </div>
+              <div>
+                <h4>{s.meaning.doesNot}</h4>
+                <ul>{s.meaning.doesNotList.map((li) => <li>{li}</li>)}</ul>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <section id="part-impact" class="part" aria-labelledby="part-impact-h">
+          <h2 id="part-impact-h">{m.parts.impact}</h2>
+
+          <section id="impact" aria-labelledby="impact-h">
+            <h3 id="impact-h">{s.impact.title}</h3>
+            {s.impact.paras.map((p) => <p>{p}</p>)}
+            <div class="explainer">
+              <Explainer rows={d.rows} links={links} />
+            </div>
+            <h4 id="safeguards">{s.impact.criteriaTitle}</h4>
+            <p>{s.impact.criteria}</p>
+            <ol class="criteria">{s.impact.criteriaList.map((li) => <li set:html={li} />)}</ol>
+            {s.impact.counts.map((p) => <p>{p}</p>)}
+            <h4 id="not-safeguards">{s.impact.notTitle}</h4>
+            <p>{s.impact.notIntro}</p>
+            <table class="ref">
+              <thead>
+                <tr>
+                  <th scope="col">{s.impact.notCols.mechanism}</th>
+                  <th scope="col">{s.impact.notCols.why}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  NonDefenceType.options.map((type) => (
+                    <tr>
+                      <th scope="row">{t.nonDefences[type].name}</th>
+                      <td>{t.nonDefences[type].why}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </section>
+
+          <section id="usage" aria-labelledby="usage-h">
+            <h3 id="usage-h">{s.usage.title}</h3>
+            <p set:html={s.usage.intro} />
+            <dl class="usages">
+              {
+                USAGES.map((u) => (
+                  <div>
+                    <dt>
+                      <UsageIcon usage={u} size={18} />
+                      {t.usages[u].name}
+                    </dt>
+                    <dd>
+                      {t.usages[u].def}
+                      {!used.has(u) && <span class="muted"> ({s.usage.none})</span>}
+                    </dd>
+                  </div>
+                ))
+              }
+            </dl>
+            <p>{s.usage.overview}</p>
+          </section>
+
+          <section id="stages" aria-labelledby="stages-h">
+            <h3 id="stages-h">{s.stages.title}</h3>
+            <p set:html={s.stages.intro} />
+            <ol class="defs stages">
+              {
+                MIGRATION_STAGES.map((stage, i) => (
+                  <li class="def">
+                    <div class="stage-visual">
+                      <strong class="stage-name">
+                        <span class="num muted">{i + 1}</span> {t.stages[stage].name}
+                      </strong>
+                      <MigrationSteps stage={stage} label={false} />
+                    </div>
+                    <p>{t.stages[stage].def}</p>
+                  </li>
+                ))
+              }
+              <li class="def">
+                <div class="stage-visual">
+                  <MigrationSteps stage="unknown" label={false} />
+                </div>
+                <p set:html={s.stages.unknown} />
+              </li>
+              <li class="def">
+                <div class="stage-visual">
+                  <MigrationSteps stage="no-response" immutable />
+                </div>
+                <p set:html={s.stages.immutable} />
+              </li>
+            </ol>
+          </section>
+        </section>
+
+        <section id="part-data" class="part" aria-labelledby="part-data-h">
+          <h2 id="part-data-h">{m.parts.data}</h2>
+
+          <section id="sources" aria-labelledby="sources-h">
+            <h3 id="sources-h">{s.sources.title}</h3>
+            <ul>{s.sources.items.map((li) => <li set:html={li} />)}</ul>
+            <p>{s.sources.noRequests}</p>
+          </section>
+
+          <section id="cadence" aria-labelledby="cadence-h">
+            <h3 id="cadence-h">{s.cadence.title}</h3>
+            {
+              s.cadence.paras.map((p) => (
+                <p set:html={p.replace('{hours}', String(SITE.refreshHours))} />
+              ))
+            }
+          </section>
+
+          <section id="charts" aria-labelledby="charts-h">
+            <h3 id="charts-h">{s.charts.title}</h3>
+            {s.charts.paras.map((p) => <p set:html={p} />)}
+            {
+              DATA_NOTES.length > 0 && (
+                <>
+                  <h4>{t.chart.dataNote}</h4>
+                  <ul>
+                    {DATA_NOTES.map((n) => (
+                      <li>
+                        <strong>{date(n.date, t.locale)}:</strong> {n.text}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )
+            }
+          </section>
+
+          <section id="research" aria-labelledby="research-h">
+            <h3 id="research-h">{s.research.title}</h3>
+            {s.research.paras.map((p) => <p set:html={p} />)}
+            <dl class="reviews">
+              {
+                (Object.keys(t.reviews) as (keyof typeof t.reviews)[]).map((r) => (
+                  <div>
+                    <dt>
+                      <ReviewBadge review={r} />
+                    </dt>
+                    <dd>{t.reviews[r].def}</dd>
+                  </div>
+                ))
+              }
+            </dl>
+            <p>{s.research.after}</p>
+            <p>{s.research.overview(SITE.estimateWeeks)}</p>
+          </section>
+
+          <section id="contribute" aria-labelledby="contribute-h">
+            <h3 id="contribute-h">{s.contribute.title}</h3>
+            {s.contribute.paras.map((p) => <p set:html={p} />)}
+            <p class="repo">
+              <strong>{s.contribute.repo}:</strong>{' '}
+              {
+                registryLink ? (
+                  <a href={registryLink} rel="noopener noreferrer">
+                    {registryLink}
+                  </a>
+                ) : (
+                  <>
+                    <Fragment set:html={REPO_TODO} />
+                    <span class="muted">{s.contribute.repoPending}</span>
+                  </>
+                )
+              }
+            </p>
+          </section>
+        </section>
+      </div>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .explainer {
+    margin-block: 20px 8px;
+  }
+  .questions,
+  .criteria {
+    margin: 0;
+    padding-left: 1.4em;
+    display: grid;
+    gap: 8px;
+  }
+  .questions strong {
+    color: var(--text);
+  }
+  .prose h4[id] {
+    margin-top: 8px;
+  }
+  .prose [id] {
+    scroll-margin-top: 24px;
+  }
+  /* Reference tables: kinds of loss, and what is not a safeguard. */
+  .ref {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+  }
+  .ref caption {
+    text-align: left;
+    padding-bottom: 8px;
+    font-size: 0.75rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .ref thead th {
+    text-align: left;
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0 12px 8px 0;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .ref tbody th,
+  .ref td {
+    text-align: left;
+    vertical-align: top;
+    padding: 10px 12px 10px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--text-2);
+  }
+  .ref tbody th {
+    font-weight: 700;
+    color: var(--text);
+    width: 30%;
+  }
+  .ref .in-total {
+    font-size: 0.875rem;
+    width: 14%;
+  }
+  .ref .in-total.no {
+    color: var(--muted);
+  }
+  @media (max-width: 640px) {
+    .ref thead {
+      display: none;
+    }
+    .ref tr,
+    .ref tbody th,
+    .ref td {
+      display: block;
+      width: auto;
+    }
+    .ref tr {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .ref tbody th,
+    .ref td {
+      padding: 2px 0;
+      border: 0;
+    }
+  }
+  .usages {
+    display: grid;
+    gap: 10px;
+    margin: 14px 0 0;
+  }
+  .usages > div {
+    display: grid;
+    grid-template-columns: 13rem 1fr;
+    gap: 12px;
+    align-items: baseline;
+  }
+  .usages dt {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+  }
+  .usages dd {
+    margin: 0;
+  }
+  @media (max-width: 640px) {
+    .usages > div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+  .reviews {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+  }
+  .reviews > div {
+    display: grid;
+    grid-template-columns: 9rem 1fr;
+    gap: 12px;
+    align-items: baseline;
+  }
+  .reviews dd {
+    margin: 0;
+  }
+  .page {
+    padding-top: clamp(32px, 5vw, 56px);
+  }
+  .intro {
+    display: grid;
+    gap: 10px;
+    max-width: 72ch;
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  h1 {
+    font-size: clamp(2.25rem, 5vw, 3.25rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .lead {
+    font-size: 1.125rem;
+    color: var(--text-2);
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 48px;
+    padding-top: 32px;
+  }
+  .toc {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    font-size: 0.875rem;
+  }
+  .toc ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .toc > ol {
+    margin-top: 8px;
+    gap: 12px;
+  }
+  .toc ol ol {
+    padding-left: 12px;
+  }
+  .toc a {
+    display: block;
+    padding: 4px 0;
+    color: var(--text-2);
+    text-decoration: none;
+  }
+  .toc .part-link {
+    color: var(--text);
+    font-weight: 700;
+  }
+  .toc a:hover {
+    color: var(--link);
+    text-decoration: underline;
+  }
+  .prose {
+    max-width: 76ch;
+    display: grid;
+    gap: 64px;
+  }
+  /* A part (h2) and its sections (h3). */
+  .part {
+    display: grid;
+    gap: 44px;
+  }
+  .part > h2 {
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .part > section {
+    display: grid;
+    gap: 14px;
+  }
+  .prose h3 {
+    font-size: 1.375rem;
+    font-weight: 760;
+  }
+  .prose h4 {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .prose p,
+  .prose li {
+    color: var(--text-2);
+  }
+  .prose ul {
+    margin: 0;
+    padding-left: 1.2em;
+    display: grid;
+    gap: 6px;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 24px;
+  }
+  .two > div {
+    padding: 16px 18px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .defs {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    border-top: 1px solid var(--line);
+  }
+  .def {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 8px 24px;
+    align-items: start;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .def dt {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 700;
+  }
+  .def dd {
+    margin: 0;
+    color: var(--text-2);
+  }
+  .stage-visual {
+    display: grid;
+    gap: 6px;
+    padding-top: 2px;
+  }
+  .stage-name {
+    display: flex;
+    gap: 8px;
+    font-size: 0.9375rem;
+  }
+  .repo {
+    padding: 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  @media (max-width: 860px) {
+    .layout {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    .toc {
+      position: static;
+    }
+    .toc ol ol {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 14px;
+    }
+    .two {
+      grid-template-columns: 1fr;
+    }
+    .def {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

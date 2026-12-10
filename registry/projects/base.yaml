@@ -1,0 +1,114 @@
+id: base
+name: Base
+category: rollup
+website: https://base.org/
+description: >-
+  Coinbase's L2 on the OP Stack. Its dispute games settle through an
+  AggregateVerifier that accepts a TEE proof, an SP1 ZK proof, or both.
+  Stage 1 on ETHBEAT.
+verifiers:
+  - id: sp1-zk-proof
+    name: SP1 PLONK verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      The ZK arm of Base's AggregateVerifier checks SP1 proofs whose final
+      step is a PLONK proof over BN254 (Aztec Ignition SRS), verified by the
+      SP1Verifier on Ethereum. Anyone can submit a ZK proof for a game in
+      progress; the caller is bound into the proof's public inputs.
+    impactRationale: >-
+      A forged SP1 proof can back a false state root on its own, and ETHBEAT
+      notes the ZK proof overrules the TEE proof. But a root backed by one
+      proof type waits 5 days before it resolves (1 day only with both),
+      contradictory proofs raise a soundness alert that disables a proof arm,
+      the Guardian can blacklist games, and an incident responder can pause
+      withdrawals. A forgery must survive 5 days of that.
+    loss:
+      summary: Tokens held on Ethereum in Base's canonical-bridge escrows.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: any-of
+    proofSystem: plonk
+    trustedSetup: aztec-ignition
+    uses:
+      - succinct-sp1
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0xc3c6dDDAc8829b233Dc6536Ec024775a57b0AF2A"
+        label: SP1Verifier, SP1 Hypercube PLONK (listed by ETHBEAT)
+    mitigations:
+      - type: multi-proof
+        note: >-
+          AggregateVerifier accepts TEE (AWS Nitro) and SP1 ZK proofs;
+          contradictory proofs trigger a soundness alert. The ZK proof overrules
+          the TEE proof, so the TEE arm does not veto a forged ZK proof.
+      - type: exit-delay
+        note: >-
+          A root backed by a single proof type resolves only after 5 days (1
+          day when both TEE and ZK proofs agree).
+        actsBeforeLoss: true
+      - type: pausable
+        note: >-
+          The Guardian can blacklist dispute games and an incident responder
+          multisig can pause withdrawals.
+        actsBeforeLoss: true
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          SP1's core proof system is STARK-based, but only the final PLONK
+          proof over BN254 is checked on Ethereum, so the inner proof does not
+          stop a forged one.
+    precondition: >-
+      A forgery must survive 5 days of soundness alerts, game blacklisting and
+      withdrawal pauses.
+    upgradeability: upgradeable
+    migration:
+      stage: plan-announced
+      target: post-quantum proof system (proving and settlement upgrade, H1 2027)
+      note: >-
+        Base's post-quantum roadmap (2026-12-04) plans an upgrade of its
+        proving and settlement layers in H1 2027. After the advisory Base said
+        it is accelerating the move to a post-quantum proof system. Upgrades
+        are made by the 2/2 Base governance multisig (Coinbase and the Security
+        Council) with no delay.
+      updatedAt: 2026-12-06
+    exposure:
+      source: l2beat
+      key: base
+      note: >-
+        ETHBEAT canonically bridged value: tokens held on Ethereum in Base's
+        canonical-bridge escrows (ETH in the OptimismPortal, ERC-20s in the
+        L1StandardBridge, the Lido wstETH escrow and Sky's USDS/sUSDS escrow),
+        which release funds only against output roots the proof system accepts.
+        About $2.1B on 2026-12-09, mostly ETH ($1.5B). Natively minted and
+        externally bridged tokens on Base (about $10.1B) are excluded.
+    evidence:
+      - title: ETHBEAT, Base (state validation, proof system, permissions)
+        url: https://ethbeat.org/layer2s/projects/base
+      - title: ETHBEAT ZK catalog, SP1 Hypercube verifiers
+        url: https://ethbeat.org/zk-catalog/sp1hypercube
+      - title: Base, Multiproofs on Base
+        url: https://www.base.org/blog/multiproofs-on-base
+        date: 2026-05-21
+      - title: Base, Secured in layers
+        url: https://www.base.org/blog/secured-in-layers
+        date: 2026-11-24
+      - title: Base, post-quantum roadmap
+        url: https://www.base.org/blog/post-quantum-roadmap
+        date: 2026-12-04
+      - title: Base statement on BN254 (thread)
+        url: https://x.com/buildonbase/status/2129651589443105279
+        date: 2026-12-06
+      - title: >-
+          AggregateVerifier implementation, verified source (verifyProposalProof
+          takes a ZK proof for a game in progress from any caller and binds the
+          caller into the proof's public inputs)
+        url: https://eth.blockscout.com/address/0x25bc6cc6b8731d038d87c5ca1cb707f16f927f46?tab=contract
+      - title: ZkVerifier, verified source (calls SP1, no submitter allowlist)
+        url: https://eth.blockscout.com/address/0xB88D95bDf6972508942d184866890c1834219B75?tab=contract

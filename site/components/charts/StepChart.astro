@@ -1,0 +1,406 @@
+---
+/**
+ * Claimed security level (bits) over time. Every claim is a point styled by
+ * its review status (filled = reviewed, hollow = preprint, dashed =
+ * unreviewed, crossed = disputed); the solid step line follows reviewed
+ * estimates only, each holding until the next. Points are numbered after the
+ * finding that makes the claim (number boxes in a strip under the axis, so
+ * claims days apart never overlap), and the list below says who, when and
+ * how reviewed. A recent-days panel is pre-rendered for when claims cluster.
+ */
+import type { Finding } from '@schema/findings';
+import { addDays, dayScale, dayTicks, linear, rangeTicks } from '../../charts/scale';
+import { stepPath } from '../../charts/paths';
+import { assignRows, edgeAlign } from '../../charts/labels';
+import ReviewBadge from '../ReviewBadge.astro';
+import { getStrings } from '../../i18n';
+import { date as fmtDate, dayShort } from '../../utils/format';
+
+interface Props {
+  /** All findings (numbered in this order); only those with securityBits are drawn. */
+  findings: Finding[];
+  /** Right edge of the time axis (today). */
+  end: string;
+  /** Offer a panel of this many recent days when claims span longer. */
+  recentDays?: number;
+  ariaLabel: string;
+}
+const { findings, end, recentDays = 60, ariaLabel } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const r = t.research;
+const W = 1000;
+const H = 220;
+
+const claims = findings
+  .map((f, i) => ({ f, n: i + 1 }))
+  .filter(({ f }) => f.securityBits !== undefined)
+  .map(({ f, n }) => ({ f, n, bits: f.securityBits!, review: f.review }));
+const right = claims.length > 0 && claims.at(-1)!.f.date > end ? claims.at(-1)!.f.date : end;
+
+function render(from: string) {
+  const shown = claims.filter((c) => c.f.date >= from);
+  // A reviewed estimate made before the window still holds at its left edge.
+  const carried = claims.filter((c) => c.review === 'reviewed' && c.f.date < from).at(-1);
+  const bits = [...shown.map((c) => c.bits), ...(carried ? [carried.bits] : [])];
+  // A little headroom so no point sits on the frame.
+  const ticks = rangeTicks(Math.min(...bits) - 3, Math.max(...bits) + 3, 4);
+  const y = linear(ticks[0]!, ticks.at(-1)!, H, 0);
+  const x = from === right ? () => W / 2 : dayScale(from, right, 0, W);
+
+  const line = [
+    ...(carried ? [[0, y(carried.bits)] as const] : []),
+    ...shown.filter((c) => c.review === 'reviewed').map((c) => [x(c.f.date), y(c.bits)] as const),
+  ];
+  const lefts = shown.map((c) => (x(c.f.date) / W) * 100);
+  const rows = assignRows(lefts, 2.6, 4);
+  const tickDays = from === right ? [from] : dayTicks(from, right, 6);
+  const years = tickDays.length > 1 && tickDays.every((d) => d.endsWith('-01-01'));
+  return {
+    path: line.length > 0 ? stepPath(line, W) : '',
+    dots: shown.map((c, i) => ({ ...c, left: lefts[i]!, top: (y(c.bits) / H) * 100 })),
+    tags: shown.map((c, i) => ({ ...c, left: lefts[i]!, row: rows[i]!, align: edgeAlign(lefts[i]!, 2) })),
+    rows: Math.max(0, ...rows) + 1,
+    yTicks: ticks.map((v) => ({ v, top: (y(v) / H) * 100, y: y(v) })),
+    xTicks: tickDays.map((d) => {
+      const left = (x(d) / W) * 100;
+      return { left, align: edgeAlign(left), label: years ? d.slice(0, 4) : dayShort(d, L) };
+    }),
+  };
+}
+
+const first = claims[0]?.f.date;
+const recentFrom = addDays(right, -recentDays + 1);
+const panels = !first
+  ? []
+  : [
+      { key: 'all', label: t.chart.rangeAll, view: render(first) },
+      ...(first < recentFrom ? [{ key: 'recent', label: r.rangeRecent(recentDays), view: render(recentFrom) }] : []),
+    ];
+const hasReviewed = claims.some((c) => c.review === 'reviewed');
+const statuses = (['reviewed', 'preprint', 'unreviewed', 'disputed'] as const).filter((s) =>
+  claims.some((c) => c.review === s),
+);
+---
+
+{
+  panels.length === 0 ? (
+    <p class="sc-empty">{r.estimateEmpty}</p>
+  ) : (
+    <div class="sc" data-ranged>
+      <div class="sc-top">
+        <ul class="sc-legend" aria-label={r.legend}>
+          {hasReviewed && (
+            <li>
+              <span class="key-line" aria-hidden="true" />
+              {r.reviewedLine}
+            </li>
+          )}
+          {statuses.map((s) => (
+            <li>
+              <span class={`key-dot p-${s}`} aria-hidden="true" />
+              {t.reviews[s].name}
+            </li>
+          ))}
+        </ul>
+        {panels.length > 1 && (
+          <div class="sc-ranges seg-control" role="group" aria-label={t.chart.range} data-ranges hidden>
+            {panels.map((p) => (
+              <button type="button" data-range={p.key} aria-pressed={p.key === 'all' ? 'true' : 'false'}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {panels.map(({ key, view }) => (
+        <div class="sc-grid" data-panel={key} hidden={key !== 'all'}>
+          <div class="sc-unit">{r.bitsAxis}</div>
+          <div class="sc-y" aria-hidden="true">
+            {view.yTicks.map((tk) => (
+              <span style={`top:${tk.top}%`}>{tk.v}</span>
+            ))}
+          </div>
+          <div class="sc-plot">
+            <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={ariaLabel}>
+              {view.yTicks.map((tk) => (
+                <line class="grid" x1="0" x2={W} y1={tk.y} y2={tk.y} vector-effect="non-scaling-stroke" />
+              ))}
+              {view.path && <path class="step" d={view.path} vector-effect="non-scaling-stroke" />}
+            </svg>
+            {view.dots.map((d) => (
+              <a
+                class={`pt p-${d.review}`}
+                href={`#${d.f.id}`}
+                style={`left:${d.left}%;top:${d.top}%`}
+                title={`${d.n}. ${d.f.title}: ${r.claimShort(d.bits, t.reviews[d.review].name, fmtDate(d.f.date, L))}`}
+              >
+                <span class="sr-only">{`${d.n}. ${d.f.title}`}</span>
+              </a>
+            ))}
+          </div>
+          <div></div>
+          <div class="sc-x" aria-hidden="true">
+            {view.xTicks.map((tk) => (
+              <span class={`al-${tk.align}`} style={`left:${tk.left}%`}>
+                {tk.label}
+              </span>
+            ))}
+          </div>
+          <div></div>
+          <div class="sc-tags" style={`height:${view.rows * 20 + 2}px`}>
+            {view.tags.map((d) => (
+              <a
+                class={`tag al-${d.align} p-${d.review}`}
+                href={`#${d.f.id}`}
+                style={`left:${d.left}%;top:${d.row * 20}px`}
+                title={`${d.f.title}: ${r.claimShort(d.bits, t.reviews[d.review].name, fmtDate(d.f.date, L))}`}
+              >
+                {d.n}
+              </a>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      <ol class="sc-list">
+        {[...claims].reverse().map((c) => (
+          <li>
+            <span class={`tag static p-${c.review}`} aria-hidden="true">
+              {c.n}
+            </span>
+            <span class="bits num">{t.overview.estimateValue(c.bits)}</span>
+            <ReviewBadge review={c.review} />
+            <a class="who" href={`#${c.f.id}`}>
+              {c.f.title}
+            </a>
+            <span class="when">{fmtDate(c.f.date, L)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+<script>
+  import '../../scripts/ranges';
+</script>
+
+<style>
+  .sc {
+    display: grid;
+    gap: 12px;
+  }
+  .sc-empty {
+    color: var(--muted);
+    padding: 12px 0;
+  }
+  .sc-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 20px;
+  }
+  .sc-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8125rem;
+    color: var(--text-2);
+  }
+  .sc-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .key-line {
+    width: 18px;
+    height: 2px;
+    background: var(--accent);
+  }
+  .key-dot {
+    position: relative;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--surface);
+  }
+  .sc-ranges {
+    justify-self: end;
+  }
+  .sc-grid {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .sc-unit {
+    grid-column: 1 / -1;
+    font-size: 0.6875rem;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .sc-y,
+  .sc-plot {
+    position: relative;
+    height: 220px;
+  }
+  .sc-y {
+    font-size: 0.6875rem;
+    color: var(--muted);
+  }
+  .sc-y span {
+    position: absolute;
+    right: 8px;
+    transform: translateY(-50%);
+  }
+  .sc-plot svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .grid {
+    stroke: var(--line);
+  }
+  .step {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+  /* Points: filled = reviewed, hollow = preprint, dashed = unreviewed, crossed = disputed. */
+  .pt {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--surface);
+  }
+  .pt:hover,
+  .pt:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+    z-index: 1;
+  }
+  .p-reviewed.pt,
+  .p-reviewed.key-dot {
+    background: var(--accent);
+  }
+  .p-unreviewed.pt,
+  .p-unreviewed.key-dot {
+    border-style: dashed;
+  }
+  .p-disputed.pt::before,
+  .p-disputed.pt::after,
+  .p-disputed.key-dot::before,
+  .p-disputed.key-dot::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -5px;
+    bottom: -5px;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--accent);
+    transform: rotate(45deg);
+  }
+  .p-disputed.pt::after,
+  .p-disputed.key-dot::after {
+    transform: rotate(-45deg);
+  }
+  .sc-x {
+    position: relative;
+    height: 22px;
+    font-size: 0.6875rem;
+    color: var(--muted);
+    border-top: 1px solid var(--line-strong);
+  }
+  .sc-x span {
+    position: absolute;
+    top: 5px;
+    white-space: nowrap;
+  }
+  .al-middle {
+    transform: translateX(-50%);
+  }
+  .al-end {
+    transform: translateX(-100%);
+  }
+  .sc-tags {
+    position: relative;
+    margin-top: 2px;
+  }
+  .tag {
+    position: absolute;
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 3px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+    background: var(--surface);
+    text-decoration: none;
+  }
+  .tag.p-reviewed {
+    background: var(--accent);
+    color: var(--surface);
+  }
+  .tag.p-unreviewed {
+    border-style: dashed;
+  }
+  .tag.p-disputed {
+    text-decoration: line-through;
+  }
+  .tag.static {
+    position: static;
+    transform: none;
+  }
+  .sc-list {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+    font-size: 0.875rem;
+  }
+  .sc-list li {
+    display: grid;
+    grid-template-columns: 1.75rem 5.5rem 7.5rem minmax(0, 1fr) 7.5em;
+    gap: 2px 10px;
+    align-items: baseline;
+  }
+  .bits {
+    font-weight: 700;
+  }
+  .when {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  @media (max-width: 700px) {
+    .sc-grid {
+      grid-template-columns: 34px minmax(0, 1fr);
+    }
+    .sc-list li {
+      grid-template-columns: 1.75rem auto 1fr;
+    }
+    .sc-list .who {
+      grid-column: 2 / -1;
+    }
+    .sc-list .when {
+      grid-column: 2 / -1;
+      text-align: left;
+    }
+  }
+</style>

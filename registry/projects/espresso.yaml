@@ -1,0 +1,93 @@
+id: espresso
+name: Espresso
+category: bridge
+website: https://www.espressosys.com
+description: >-
+  Espresso runs HotShot, a consensus network that rollups can use for fast
+  confirmations. Its light client contract on Ethereum records HotShot's
+  finalized state so that contracts on Ethereum can read it. HotShot's own
+  consensus votes are BLS signatures over BN254, checked by Espresso nodes
+  rather than on Ethereum; they are not recorded here.
+verifiers:
+  - id: hotshot-light-client
+    name: HotShot light client
+    curve: bn254
+    usage: bridge-proof
+    impact: guarded
+    summary: >-
+      The LightClient contract on Ethereum (version 3.0.0) accepts a new
+      finalized HotShot state when a TurboPLONK proof over BN254 shows that
+      enough stake signed it. The signatures checked inside the proof are
+      Schnorr signatures under separate light-client keys, not the consensus
+      votes.
+    impactRationale: >-
+      A forged proof would let a submitter record a HotShot state that
+      consensus never finalized, and contracts that read the light client
+      would accept it. The Schnorr signatures are checked inside the proof, so
+      a forged proof does not need them. The contract is in permissioned
+      prover mode: at block 26,593,308 permissionedProver was set, and
+      newFinalizedState accepts only that address. This check does not depend
+      on BN254 and runs before a state is accepted, so the verifier is
+      guarded. It does not stop the prover operator or anyone holding a stolen
+      prover key, and the owner can change the prover or turn the mode off.
+    loss:
+      summary: >-
+        The integrity of Espresso's finalized state recorded on Ethereum, for
+        contracts that rely on it.
+      kind: attestation
+      owner: downstream-apps
+    location: evm-contract
+    checks: proof
+    submitter: operator
+    status: live
+    proofRole: attestation
+    proofSystem: turboplonk
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x95ca91cea73239b15e5d2e5a74d02d6b5e0ae458"
+        label: LightClient proxy (Espresso docs, mainnet)
+    mitigations:
+      - type: permissioned-prover
+        note: >-
+          While permissioned prover mode is on, only the permissioned prover
+          can submit a new state; it was on at block 26,593,308. This does not
+          stop the prover operator or a stolen prover key, and the owner sets
+          the prover and can turn the mode off.
+        independentOfCurve: true
+        actsBeforeLoss: true
+    nonDefences: []
+    precondition: >-
+      A forged proof also needs the permissioned prover's key. This does not
+      stop the prover operator or a stolen prover key.
+    upgradeability: upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        The sources checked do not establish a migration stage for this light
+        client. Which SRS its verifying key comes from was not identified.
+        Upgrades are authorised by the proxy's owner; the owner's threshold,
+        delay and emergency path were not established.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        No figure is tracked. The light client holds no funds, and no value
+        relying on its state could be attributed to it (2026-12-09).
+    evidence:
+      - title: Espresso docs, mainnet contracts (Light Client address)
+        url: https://docs.espressosys.com/network/network/networks.html
+      - title: LightClient (permissioned prover, upgrade authorisation)
+        url: https://github.com/EspressoSystems/espresso-network/blob/a60c26964ea5c2062f7d8ed38059be7791482daf/contracts/src/LightClient.sol
+      - title: LightClientV3 (newFinalizedState, PLONK verification)
+        url: https://github.com/EspressoSystems/espresso-network/blob/a60c26964ea5c2062f7d8ed38059be7791482daf/contracts/src/LightClientV3.sol
+      - title: LightClient on Etherscan (permissionedProver, getVersion)
+        url: https://etherscan.io/address/0x95ca91cea73239b15e5d2e5a74d02d6b5e0ae458#readProxyContract
+      - title: Ethereum transaction, newFinalizedState by the permissioned prover (block 26,591,776)
+        url: https://etherscan.io/tx/0x9c732b279d3c57d56e35d50f4bb572793c70052e89f579db38dd896ccc1dba70
+        date: 2026-12-09
+      - title: Common Prefix, HotShot light client audit
+        url: https://www.commonprefix.com/static/clients/espresso/espresso_hotshot_light_client_audit.pdf
+      - title: Espresso StakeTable interface (BN254 BLS and Schnorr keys)
+        url: https://espresso-network.docs.espressosys.com/contracts/src/StakeTable.sol/contract.StakeTable.html

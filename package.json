@@ -1,0 +1,25 @@
+{
+  "name": "bn254-live",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "validate": "tsx scripts/validate.ts",
+    "collect": "tsx collectors/run.ts",
+    "backfill": "tsx collectors/backfill.ts",
+    "test": "tsx --test collectors/*.test.ts lib/*.test.ts site/charts/*.test.ts",
+    "dev": "astro dev",
+    "build": "npm run validate && astro build",
+    "preview": "astro preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "astro": "^5.0.0",
+    "yaml": "^2.6.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

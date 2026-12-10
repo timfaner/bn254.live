@@ -1,0 +1,94 @@
+id: sui-zklogin
+name: Sui zkLogin
+category: login
+website: https://docs.sui.io/sui-stack/zklogin-integration/zklogin
+description: >-
+  Sui's native login with OAuth providers such as Google and Apple. A zkLogin
+  address is derived from the provider's issuer and an address seed hashed
+  from the user's account ID and salt. Transactions from it carry a Groth16
+  proof over BN254 and a signature by a short-lived ephemeral key. Wallets
+  built on Enoki use the same check and are not recorded separately.
+verifiers:
+  - id: zklogin-authenticator
+    name: zkLogin authenticator
+    curve: bn254
+    usage: login-proof
+    impact: direct
+    summary: >-
+      Sui validators check each zkLogin transaction before executing it: a
+      Groth16 proof over BN254 that the provider signed a token committing to
+      the ephemeral key and that the token matches the address, and the
+      ephemeral key's signature over the transaction. There is no contract;
+      the check is part of the node software.
+    impactRationale: >-
+      The ephemeral signature is checked separately, but the link between the
+      ephemeral key and the account is established by the same BN254 proof, so
+      a forger can bind a key of their own. The epoch limit, the provider keys
+      held by consensus and the address check only constrain the proof's
+      public inputs, and anyone can broadcast a transaction. A forged proof is
+      therefore enough to authorise transactions from an affected address.
+      This is an inference from the verification code; Sui's documentation
+      does not state it.
+    loss:
+      summary: >-
+        Control of Sui addresses that sign with zkLogin alone, and the assets
+        they hold.
+      kind: account-control
+      owner: user-accounts
+    location: chain-native
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: all-of
+    proofSystem: groth16
+    trustedSetup: sui-zklogin
+    uses: []
+    dependsOn: []
+    contracts: []
+    mitigations:
+      - type: other
+        label: Ephemeral signature
+        note: >-
+          Each transaction must be signed by the ephemeral key. The key is tied
+          to the account only by the BN254 proof, so a forger can supply a key
+          of their own.
+        independentOfCurve: false
+        actsBeforeLoss: true
+    nonDefences: []
+    precondition: >-
+      The target's address seed must be public. It is carried in every zkLogin
+      signature, so an address that has sent a zkLogin transaction is exposed;
+      one that never has shows only a hash of the seed. Multisig accounts that
+      also need another key are not covered and must be judged one by one.
+    upgradeability: upgradeable
+    migration:
+      stage: acknowledged
+      note: >-
+        Sui's post-quantum roadmap (updated 2026-12-09) lists zkLogin for Q1
+        2027 and says Mysten Labs is adding an extra layer of security to it.
+        It names no new verifier, curve or switch-over date and does not
+        mention BN254. ML-DSA-65 signatures, live on mainnet since 2026-12-09,
+        are a separate account signature option. The verifying key is built
+        into the node software, so a change ships with a Sui protocol upgrade;
+        who can disable zkLogin in an emergency, and with what delay, was not
+        established.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        Sui does not report balances by authentication method, so the value
+        held in zkLogin addresses is not known and no figure is tracked. Sui's
+        total value is not a substitute.
+    evidence:
+      - title: Sui docs, zkLogin (validator checks, revealed values, trusted setup ceremony)
+        url: https://docs.sui.io/sui-stack/zklogin-integration/zklogin
+      - title: fastcrypto zk_login_api.rs, Groth16 verification over BN254 with a fixed verifying key
+        url: https://github.com/MystenLabs/fastcrypto/blob/5f1e61f7bd3b559b63b79c08da81a045ab16d7f6/fastcrypto-zkp/src/bn254/zk_login_api.rs#L34
+      - title: fastcrypto zk_login.rs, ZkLoginInputs (the address seed is part of the signature's inputs)
+        url: https://github.com/MystenLabs/fastcrypto/blob/5f1e61f7bd3b559b63b79c08da81a045ab16d7f6/fastcrypto-zkp/src/bn254/zk_login.rs#L549
+      - title: Sui, post-quantum roadmap (zkLogin, Q1 2027)
+        url: https://www.sui.io/post-quantum
+        date: 2026-12-09
+      - title: Sui, post-quantum signatures (ML-DSA-65) live on mainnet
+        url: https://www.sui.io/blog/post-quantum-signatures-mainnet
+        date: 2026-12-09

@@ -1,0 +1,206 @@
+---
+/**
+ * Everything several projects build on. First the reliance tree (#setups):
+ * BN254 -> trusted setup -> shared components -> verifiers. Then every shared
+ * component, grouped by kind: what it is in one line, how many projects rely
+ * on it and their combined value (each verifier counted once, already in the
+ * total under those projects). A component has no impact of its own.
+ * /setups redirects to #setups (astro.config.mjs).
+ */
+import Base from '../../layouts/Base.astro';
+import Banner from '../../components/Banner.astro';
+import ProjectIcon from '../../components/ProjectIcon.astro';
+import RelianceTree from '../../components/RelianceTree.astro';
+import { componentGroups } from '@lib/aggregate';
+import { getData } from '../../utils/data';
+import { getStrings } from '../../i18n';
+import { DASH, firstSentence, usdCompact, usdFull } from '../../utils/format';
+
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const c = t.components;
+const tr = t.setups;
+const { dashboard: d, banner } = getData();
+const groups = componentGroups(d.components);
+---
+
+<Base title={c.pageTitle} description={c.metaDescription}>
+  <Banner slot="banner" finding={banner} />
+  <div class="wrap page-head">
+    <h1>{c.title}</h1>
+    <p>{c.intro}</p>
+  </div>
+
+  <div class="wrap groups">
+    <section class="panel" id="setups" aria-labelledby="setups-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="setups-title">{tr.title}</h2>
+          <p class="panel-lead">{tr.intro}</p>
+        </div>
+      </div>
+      <RelianceTree />
+    </section>
+    {
+      groups.map((g) => (
+        <section class="panel" id={`kind-${g.kind}`} aria-labelledby={`kind-${g.kind}-title`}>
+          <div class="panel-head">
+            <h2 id={`kind-${g.kind}-title`}>{c.kinds[g.kind]}</h2>
+          </div>
+          {g.summaries.length === 0 ? (
+            <p class="muted">{c.empty}</p>
+          ) : (
+            <div class="list">
+              <div class="head" aria-hidden="true">
+                <span>{c.cols.component}</span>
+                <span>{c.cols.projects}</span>
+                <span class="r">{c.cols.value}</span>
+              </div>
+              <ul>
+                {g.summaries.map((s) => (
+                  <li>
+                    <a class="row" href={`/components/${s.component.id}/`}>
+                      <span class="who">
+                        <ProjectIcon id={s.component.id} name={s.component.name} size={32} />
+                        <span class="names">
+                          <span class="name">{s.component.name}</span>
+                          <span class="desc">{firstSentence(s.component.description ?? s.component.summary)}</span>
+                        </span>
+                      </span>
+                      <span class:list={['count', { muted: s.projects.length === 0 }]}>
+                        {s.projects.length > 0 ? c.projects(s.projects.length) : c.unused}
+                      </span>
+                      <span
+                        class:list={['usd', 'num', { none: s.total.usd === null }]}
+                        title={s.total.usd !== null ? usdFull(s.total.usd, L) : undefined}
+                      >
+                        <span class="sr-only">{`${c.cols.value}: `}</span>
+                        {s.total.usd !== null ? usdCompact(s.total.usd, L) : DASH}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      ))
+    }
+  </div>
+</Base>
+
+<style>
+  .groups {
+    display: grid;
+    gap: clamp(16px, 2.4vw, 28px);
+  }
+  .list {
+    --cols: minmax(0, 1fr) 12rem 9rem;
+    --gap: 24px;
+  }
+  .head {
+    display: grid;
+    grid-template-columns: var(--cols);
+    column-gap: var(--gap);
+    padding: 0 12px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .head .r {
+    text-align: right;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li {
+    border-bottom: 1px solid var(--line);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: var(--cols);
+    column-gap: var(--gap);
+    align-items: center;
+    min-height: 68px;
+    padding: 10px 12px;
+    color: var(--text);
+    text-decoration: none;
+    border-radius: 6px;
+  }
+  .row:hover {
+    background: var(--bg);
+  }
+  .row:hover .name {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+  .row:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .names {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .name {
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+  .desc {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .count {
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .count.muted {
+    color: var(--muted);
+  }
+  .usd {
+    justify-self: end;
+    font-size: 1rem;
+    font-weight: 750;
+  }
+  .usd.none {
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  /* Narrow: the name and its line on top, count and value beneath. */
+  @media (max-width: 700px) {
+    .head {
+      display: none;
+    }
+    .row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'who who'
+        'count usd';
+      row-gap: 10px;
+      padding: 14px 4px 12px;
+    }
+    .who {
+      grid-area: who;
+    }
+    .count {
+      grid-area: count;
+    }
+    .usd {
+      grid-area: usd;
+    }
+  }
+</style>

@@ -1,0 +1,68 @@
+---
+/**
+ * How much review a finding's claim has had. The glyph matches the point
+ * style on the research chart: filled = reviewed, hollow = preprint, dashed =
+ * unreviewed, crossed = disputed. Always paired with the word.
+ */
+import type { Finding } from '@schema/findings';
+import { getStrings } from '../i18n';
+
+interface Props {
+  review: Finding['review'];
+}
+const { review } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const info = t.reviews[review];
+---
+
+<span class={`review r-${review}`} title={info.def}>
+  <span class="glyph" aria-hidden="true"></span>{info.name}
+</span>
+
+<style>
+  .review {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--text-2);
+  }
+  .glyph {
+    position: relative;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid var(--accent);
+  }
+  .r-reviewed .glyph {
+    background: var(--accent);
+  }
+  .r-unreviewed .glyph {
+    border-style: dashed;
+    border-width: 1.5px;
+  }
+  .r-disputed .glyph::before,
+  .r-disputed .glyph::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -3px;
+    bottom: -3px;
+    width: 1.5px;
+    margin-left: -0.75px;
+    background: var(--accent);
+    transform: rotate(45deg);
+  }
+  .r-disputed .glyph::after {
+    transform: rotate(-45deg);
+  }
+  .r-unreviewed,
+  .r-disputed {
+    color: var(--accent);
+  }
+</style>

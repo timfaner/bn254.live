@@ -1,0 +1,72 @@
+---
+/** USD for one verifier, with its reading state spelled out (never colour alone). */
+import type { VerifierRow } from '@lib/aggregate';
+import { getStrings } from '../i18n';
+import { DASH, dateTimeUtc, usdCompact, usdFull } from '../utils/format';
+
+interface Props {
+  row: VerifierRow;
+}
+const { row } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const tt = t.table;
+const migrated = row.counted && !row.exposed && row.usd !== null;
+---
+
+{
+  row.usd !== null ? (
+    <span class="usd">
+      <span class:list={['amount', 'num', { faded: migrated }]} title={usdFull(row.usd, L)}>
+        {usdCompact(row.usd, L)}
+      </span>
+      {row.stale && row.reading && (
+        <span class="flag flag-stale" title={tt.staleTitle(dateTimeUtc(row.reading.asOf, L, t.time.utc))}>
+          {tt.stale}
+        </span>
+      )}
+      {migrated && (
+        <span class="flag flag-ok" title={tt.migratedTitle}>
+          {tt.migrated}
+        </span>
+      )}
+    </span>
+  ) : (
+    <span class="usd">
+      <span class="amount none" aria-hidden="true">
+        {DASH}
+      </span>
+      {row.status === 'untracked' ? (
+        <span class="flag" title={tt.untrackedTitle}>
+          {tt.untracked}
+        </span>
+      ) : (
+        <span class="flag" title={tt.missingTitle}>
+          {tt.missing}
+        </span>
+      )}
+    </span>
+  )
+}
+
+<style>
+  .usd {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 4px 6px;
+  }
+  .amount {
+    font-weight: 700;
+    font-size: 0.9375rem;
+  }
+  .faded {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .none {
+    color: var(--muted);
+    font-weight: 400;
+  }
+</style>

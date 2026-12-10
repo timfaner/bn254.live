@@ -1,0 +1,71 @@
+---
+/**
+ * Every verifier: the summaries first (how the total splits by use and
+ * impact, and migration progress), then the full sortable table of counted
+ * verifiers, then the verifiers that are listed but not counted (in the same
+ * rows, without controls).
+ */
+import Base from '../../layouts/Base.astro';
+import Banner from '../../components/Banner.astro';
+import MigrationSummary from '../../components/MigrationSummary.astro';
+import VerifierTable from '../../components/VerifierTable.astro';
+import ImpactUsageMatrix from '../../components/ImpactUsageMatrix.astro';
+import { getData } from '../../utils/data';
+import { getStrings } from '../../i18n';
+
+const t = getStrings(Astro.currentLocale);
+const { dashboard: d, banner, links } = getData();
+---
+
+<Base title={t.table.pageTitle} description={t.table.metaDescription}>
+  <Banner slot="banner" finding={banner} exposedLink={false} />
+  <div class="wrap page-head">
+    <h1>{t.table.title}</h1>
+  </div>
+
+  {
+    d.rows.length > 0 && (
+      <section class="wrap" id="matrix" aria-labelledby="matrix-title">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 id="matrix-title">{t.matrix.title}</h2>
+              <p class="panel-lead">{t.matrix.lead}</p>
+            </div>
+          </div>
+          <ImpactUsageMatrix dashboard={d} />
+        </div>
+      </section>
+    )
+  }
+
+  <MigrationSummary migration={d.migration} rows={d.counted} />
+
+  <section class="section wrap" id="verifiers" aria-labelledby="verifiers-title">
+    <div class="section-head">
+      <h2 id="verifiers-title">{t.table.verifiersTitle}</h2>
+      <p>{t.table.intro}</p>
+    </div>
+    <VerifierTable rows={d.counted} links={links} total={d.headline.usd} caption={t.table.caption} />
+  </section>
+
+  <section class="section wrap" id="uncounted" aria-labelledby="uncounted-title">
+    <div class="section-head">
+      <h2 id="uncounted-title">{t.uncounted.title}</h2>
+      <p>{t.uncounted.intro}</p>
+    </div>
+    {
+      d.uncounted.length === 0 ? (
+        <p class="muted">{t.uncounted.empty}</p>
+      ) : (
+        <VerifierTable
+          rows={d.uncounted}
+          links={links}
+          total={d.headline.usd}
+          caption={t.table.uncountedCaption}
+          controls={false}
+        />
+      )
+    }
+  </section>
+</Base>

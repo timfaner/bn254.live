@@ -1,0 +1,264 @@
+---
+/**
+ * One node of the reliance tree (RelianceTree.astro), recursively. Nodes
+ * with children are <details> (the top levels open), so the tree folds
+ * without JS. A verifier or shared component already drawn in full elsewhere
+ * appears as a link to that node.
+ */
+import type { TreeNode } from '@lib/aggregate';
+import { NO_SETUP } from '@lib/aggregate';
+import ImpactMark from './ImpactMark.astro';
+import UsageIcon from './UsageIcon.astro';
+import ProjectIcon from './ProjectIcon.astro';
+import { getStrings } from '../i18n';
+import { DASH, usdCompact, usdFull } from '../utils/format';
+import { setupName } from '../utils/names';
+
+interface Props {
+  node: TreeNode;
+  depth: number;
+  /** treeKey(node) -> label of the node it is drawn in full under (for references). */
+  drawnUnder: Map<string, string>;
+  curveName: string;
+}
+const { node, depth, drawnUnder, curveName } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const tr = t.setups;
+const row = node.row;
+const component = node.component;
+/** Same key as RelianceTree.astro uses for drawnUnder. */
+const key = row ? row.key : component ? `component:${component.id}` : node.id;
+const anchor = row ? `tree-${row.key.replace('/', '--')}` : component ? `tree-component-${component.id}` : undefined;
+const open = depth < 3;
+const projects = node.kind === 'setup' ? new Set(collect(node)).size : 0;
+
+function collect(n: TreeNode): string[] {
+  return [...(n.row ? [n.row.project.id] : []), ...n.children.flatMap(collect)];
+}
+const value = node.usd === null ? DASH : usdCompact(node.usd, L);
+const beneath = node.children.length > 0;
+const usd = beneath ? (node.usd === null ? DASH : tr.builtOn(value)) : value;
+---
+
+{
+  node.ref && (row || component) ? (
+    <div class="node ref">
+      <span class="lead" aria-hidden="true" />
+      {row && (
+        <>
+          <ProjectIcon id={row.project.id} name={row.project.name} size={20} />
+          <span class="name">{row.project.name}</span>
+          <span class="dep">{row.verifier.name}</span>
+        </>
+      )}
+      {component && (
+        <>
+          <ProjectIcon id={component.id} name={component.name} size={20} />
+          <span class="name">{component.name}</span>
+        </>
+      )}
+      <a class="see" href={`#${anchor}`}>
+        {`${tr.shownUnder} ${drawnUnder.get(key) ?? ''}`.trim()}
+      </a>
+    </div>
+  ) : beneath || component ? (
+    <details
+      class={`branch k-${node.kind}`}
+      open={open}
+      id={anchor ?? (node.kind === 'setup' ? `setup-${node.id || 'none'}` : undefined)}
+    >
+      <summary class="node">
+        <span class:list={beneath ? 'chev' : 'lead'} aria-hidden="true" />
+        {node.kind === 'curve' && <span class="name curve">{curveName}</span>}
+        {node.kind === 'setup' && (
+          <span class="setup">
+            <span class="kicker">{tr.setupKind}</span>
+            <span class="name">{node.id === NO_SETUP ? tr.noSetup : setupName(node.id)}</span>
+            {node.id !== NO_SETUP && projects > 1 && <span class="muted small">{tr.sharedBy(projects)}</span>}
+            {node.id === NO_SETUP && <span class="muted small">{tr.noSetupNote}</span>}
+          </span>
+        )}
+        {component && (
+          <>
+            <span class="kicker">{t.componentKinds[component.kind]}</span>
+            <ProjectIcon id={component.id} name={component.name} size={20} />
+            <a class="name" href={`/components/${component.id}/`}>
+              {component.name}
+            </a>
+          </>
+        )}
+        {row && (
+          <>
+            <ImpactMark impact={row.impact} />
+            <ProjectIcon id={row.project.id} name={row.project.name} size={20} />
+            <a class="name" href={`/projects/${row.project.id}/#${row.verifier.id}`}>
+              {row.project.name}
+            </a>
+            <span class="dep">{row.verifier.name}</span>
+            <span class="use">
+              <UsageIcon usage={row.verifier.usage} size={13} />
+              {t.usages[row.verifier.usage].name}
+            </span>
+          </>
+        )}
+        <span class="usd num" title={node.usd !== null ? usdFull(node.usd, L) : undefined}>
+          {usd}
+        </span>
+      </summary>
+      {beneath && (
+        <ul class="kids">
+          {node.children.map((child) => (
+            <li>
+              <Astro.self node={child} depth={depth + 1} drawnUnder={drawnUnder} curveName={curveName} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  ) : row ? (
+    <div class="node leaf" id={anchor}>
+      <span class="lead" aria-hidden="true" />
+      <ImpactMark impact={row.impact} />
+      <ProjectIcon id={row.project.id} name={row.project.name} size={20} />
+      <a class="name" href={`/projects/${row.project.id}/#${row.verifier.id}`}>
+        {row.project.name}
+      </a>
+      <span class="dep">{row.verifier.name}</span>
+      <span class="use">
+        <UsageIcon usage={row.verifier.usage} size={13} />
+        {t.usages[row.verifier.usage].name}
+      </span>
+      <span class="usd num" title={node.usd !== null ? usdFull(node.usd, L) : undefined}>
+        {value}
+      </span>
+    </div>
+  ) : null
+}
+
+<style>
+  .use {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .node {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    min-height: 36px;
+  }
+  summary.node {
+    cursor: pointer;
+    list-style: none;
+  }
+  summary.node::-webkit-details-marker {
+    display: none;
+  }
+  summary.node:hover {
+    background: var(--bg);
+  }
+  .chev,
+  .lead {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    position: relative;
+  }
+  .chev::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 2px;
+    width: 6px;
+    height: 6px;
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: rotate(-45deg);
+    transition: transform 0.12s;
+  }
+  details[open] > summary .chev::before {
+    transform: rotate(45deg);
+    left: 4px;
+    top: 1px;
+  }
+  .lead::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 6px;
+    width: 6px;
+    height: 2px;
+    background: var(--line-strong);
+  }
+  .name {
+    font-weight: 700;
+  }
+  .name.curve {
+    font-size: 1.125rem;
+  }
+  a.name {
+    color: var(--text);
+  }
+  .setup {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .kicker {
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .small {
+    font-size: 0.8125rem;
+  }
+  .dep {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .usd {
+    margin-left: auto;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .ref .name {
+    font-weight: 500;
+    color: var(--text-2);
+  }
+  .see {
+    font-size: 0.8125rem;
+    margin-left: auto;
+  }
+  .kids {
+    list-style: none;
+    margin: 0 0 0 15px;
+    padding: 0 0 0 10px;
+    border-left: 1px solid var(--line-strong);
+  }
+  .k-curve > summary {
+    border-bottom: 1px solid var(--line);
+  }
+  .k-setup > summary {
+    margin-top: 4px;
+  }
+  @media (max-width: 600px) {
+    .kids {
+      margin-left: 6px;
+      padding-left: 6px;
+    }
+    .usd,
+    .see {
+      flex-basis: 100%;
+      margin-left: 22px;
+    }
+  }
+</style>

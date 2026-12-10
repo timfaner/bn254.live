@@ -1,0 +1,172 @@
+id: privacy-pools
+name: Privacy Pools (0xbow)
+category: privacy
+website: https://privacypools.com
+description: >-
+  Compliance-oriented shielded pools by 0xbow, where withdrawals prove
+  membership in an association set approved by an ASP. v1 pools are
+  immutable; v2 (public since 2026-10-20) is upgradeable by a 2/4 multisig.
+verifiers:
+  - id: v1-pool-verifier
+    name: Pool verifier (v1)
+    curve: bn254
+    usage: privacy-proof
+    impact: direct
+    summary: >-
+      Privacy Pools v1 pools pay out a withdrawal or ragequit only against a
+      Groth16 proof verified over BN254.
+    impactRationale: >-
+      The proof is the only on-chain check on a payout. ETHBEAT reports that the
+      pools and verifiers are immutable; the 2/4 multisig controls only the
+      Entrypoint, which ragequit bypasses, so it cannot pause the pools. ASP
+      approval is a public input proven inside the same circuit, so a forged
+      proof can also claim ASP membership; it is not a second line of defence.
+    loss:
+      summary: Funds held in the Privacy Pools v1 pools on Ethereum, Optimism and Arbitrum.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: groth16
+    trustedSetup: privacy-pools-v1
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0xa45ACa8604a73D80C551fAad6355A5c3A5565eC6"
+        label: Privacy Pools v1 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x022891F938Ae7fDC8Ab9Ead0FBf50aBA8C897D6d"
+        label: Privacy Pools v1 verifier (listed by ETHBEAT)
+    mitigations: []
+    nonDefences: []
+    upgradeability: immutable
+    migration:
+      stage: acknowledged
+      note: >-
+        0xbow said there is no rush to withdraw, that v1 is immutable, and
+        recommended moving funds to v2 at users' convenience.
+      updatedAt: 2026-12-06
+    exposure:
+      source: defillama
+      key: privacy-pools-v1
+      note: >-
+        DefiLlama TVL of Privacy Pools v1 on Ethereum, Optimism and Arbitrum.
+        DefiLlama publishes no methodology for this listing.
+    evidence:
+      - title: ETHBEAT, Privacy Pools v1 (risks, governance, value locked)
+        url: https://ethbeat.org/privacy/projects/privacy-pools
+      - title: ETHBEAT ZK catalog, Privacy Pools v1 verifiers and trusted setup
+        url: https://ethbeat.org/zk-catalog/privacy-pools
+      - title: 0xbow statement on BN254 (thread)
+        url: https://x.com/0xprivacypools/status/2129629164882006054
+        date: 2026-12-06
+      - title: Ethereum Foundation, BN254 security warning
+        url: https://blog.ethereum.org/2026/12/06/bn254-security-warning
+        date: 2026-12-06
+
+  - id: v2-pool-verifier
+    name: Pool verifier (v2)
+    curve: bn254
+    usage: privacy-proof
+    impact: direct
+    summary: >-
+      The Privacy Pools v2 PoolVault pays out spends, withdrawals and ragequits
+      against Groth16 proofs over BN254 from 27 circuits.
+    impactRationale: >-
+      A valid proof is the only on-chain check before the PoolVault pays out.
+      The 2/4 admin multisig can pause deposits and spends with no delay, but
+      that only works once someone notices an attack; there is no withdrawal
+      delay to give it time, so the pause limits losses rather than blocking a
+      forged withdrawal. Listed under mitigations, not counted as a second line.
+    loss:
+      summary: >-
+        Assets held by the Privacy Pools v2 PoolVault on every chain DefiLlama
+        finds a deployment.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: groth16
+    trustedSetup: privacy-pools-v2
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0xEe96Ca04d2Ab2eC9A8803eb78F39b2875dFF6fdf"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x5a06582115953E2cAbeD8e6A0EeAE35BA430118f"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x21347145497569b34efAB7d73952208866520042"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x0e13d94235d8a0d8f9fC3B63BB41D666eF0677Ed"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xC5E1D9D9CF12E796Ec8E072646c6BF29A1e55382"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x3ee4A00e0ba1AC0Ef8aD3e4b541CA42FBB4592c3"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xfa0138C5dE45E520AbA349BE38a827DAb470f70A"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x338625F2199675D2aC4Fbf7A89567864ac990710"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xAc716f21626994c4264eA457Fe208071050611B5"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xB8aa00333b8D6958da72A15D59179BbDD1e49064"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xF1C6c55B70EC3Df923f5E9bcd64aee5c3073C42c"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x62Cf8963300F284016daE0cD19f5D9BC60846a46"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x579f6734d35937b8432BA8FfC17C3120eb657c82"
+        label: Privacy Pools v2 verifier (listed by ETHBEAT)
+    mitigations:
+      - type: pausable
+        note: >-
+          The 2/4 admin multisig can pause deposits and spends and replace the
+          verifiers with no delay (ETHBEAT). Ragequit stays open while paused.
+        actsBeforeLoss: false
+    nonDefences: []
+    upgradeability: upgradeable
+    migration:
+      stage: acknowledged
+      note: >-
+        0xbow said v2 is upgradeable and that it is already working on
+        upgrading v2's cryptography for post-quantum readiness, with details to
+        follow. No target system or date yet.
+      updatedAt: 2026-12-06
+    exposure:
+      source: defillama
+      key: privacy-pools-v2
+      note: >-
+        Balances of every asset enabled on the v2 Entrypoint held by the
+        PoolVault, on every chain DefiLlama finds a deployment (Ethereum, BNB
+        Chain, Optimism, Arbitrum, Base, Robinhood Chain, Citrea). Verifier
+        addresses above are Ethereum only.
+    evidence:
+      - title: ETHBEAT, Privacy Pools v2 (risks, governance, value locked)
+        url: https://ethbeat.org/privacy/projects/privacy-pools-v2
+      - title: ETHBEAT ZK catalog, Privacy Pools v2 verifiers and trusted setup
+        url: https://ethbeat.org/zk-catalog/privacy-pools-v2
+      - title: 0xbow on upgrading v2 and moving from v1 (thread)
+        url: https://x.com/0xprivacypools/status/2129629170187575508
+        date: 2026-12-06
+      - title: DefiLlama, Privacy Pools v2 (methodology)
+        url: https://api.llama.fi/protocol/privacy-pools-v2

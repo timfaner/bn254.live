@@ -1,0 +1,82 @@
+---
+/**
+ * An impact's plain-words label with its shape and colour. `icon` draws the
+ * shape alone, for tight spaces, with the word kept for screen readers and
+ * as a tooltip.
+ */
+import type { Impact } from '@schema/registry';
+import ImpactShape from './ImpactShape.astro';
+import { getStrings } from '../i18n';
+
+interface Props {
+  impact: Impact;
+  size?: 'sm' | 'md' | 'lg';
+  icon?: boolean;
+}
+const { impact, size = 'md', icon = false } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const info = t.impacts[impact];
+const shape = size === 'lg' ? 14 : size === 'md' ? 11 : 10;
+---
+
+<span class:list={['impact', `impact-${impact}`, size, { icon }]} title={`${info.name}: ${info.short}`}
+  ><ImpactShape impact={impact} size={shape} ink />{
+    icon ? <span class="sr-only">{info.name}</span> : <span class="word">{info.name}</span>
+  }</span
+>
+
+<style>
+  .impact {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    height: 1.5rem;
+    padding: 0 9px 0 7px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.8125rem;
+    line-height: 1;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .sm {
+    height: 1.25rem;
+    padding: 0 7px 0 6px;
+    gap: 5px;
+    font-size: 0.75rem;
+  }
+  .lg {
+    height: 2rem;
+    padding: 0 12px 0 10px;
+    gap: 8px;
+    font-size: 0.9375rem;
+  }
+  .icon {
+    width: 1.5rem;
+    padding: 0;
+    justify-content: center;
+  }
+  .icon.sm {
+    width: 1.25rem;
+  }
+  .impact-direct {
+    background: var(--impact-direct);
+    color: var(--impact-direct-ink);
+  }
+  .impact-guarded {
+    background: var(--impact-guarded);
+    color: var(--impact-guarded-ink);
+    border-color: var(--impact-guarded-line);
+  }
+  .impact-unaffected {
+    background: var(--impact-unaffected-soft);
+    color: var(--text-2);
+    border-color: var(--impact-unaffected);
+  }
+  @media (forced-colors: active) {
+    .impact {
+      border: 1px solid CanvasText;
+    }
+  }
+</style>

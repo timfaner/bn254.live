@@ -1,0 +1,421 @@
+/*
+ * Design tokens, base elements and a few shared atoms. Component layout lives
+ * in each component's scoped <style>; the verifier table has table.css.
+ * System fonts only: the site makes no third-party requests.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono',
+    monospace;
+
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --text: #0e1116;
+  --text-2: #353b44;
+  --muted: #5b616b;
+  --line: #dcdde1;
+  --line-strong: #b9bcc3;
+  --accent: #b42318;
+  --link: #1d4ed8;
+  --focus: #1d4ed8;
+  --ok: #067647;
+  --track: #d9dadf;
+  --stale: #9a5b06;
+  --stale-bg: #fff4e0;
+
+  /*
+   * Impact colours: three separated hues (red, amber, grey), each always
+   * paired with its shape (triangle, square, ring) and its word, so colour is
+   * never the only cue. `soft` tints bricks and cells; `line` is an outline
+   * that keeps light fills (amber) at 3:1 against the page.
+   */
+  --impact-direct: #d92d20;
+  --impact-direct-ink: #ffffff;
+  --impact-direct-soft: #fde8e6;
+  --impact-direct-line: #b42318;
+  --impact-guarded: #f5a524;
+  --impact-guarded-ink: #1f1300;
+  --impact-guarded-soft: #fef3dc;
+  --impact-guarded-line: #a15c07;
+  --impact-unaffected: #737373;
+  --impact-unaffected-ink: #ffffff;
+  --impact-unaffected-soft: #eeeeee;
+  --impact-unaffected-line: #5c5c5c;
+
+  /* The stack diagram: BN254 and every brick that inherits from it. */
+  --curve: #b42318;
+  --curve-ink: #ffffff;
+  --curve-soft: #fcefed;
+  --curve-line: #eeb4ad;
+
+  /* Independent safeguards in the stack diagram: teal, hatched, rounded. */
+  --guard: #0e9384;
+  --guard-soft: #d5f5ee;
+  --guard-ink: #0b4f47;
+
+  /* The funds slab on top of a stack. */
+  --funds: #0e1116;
+  --funds-ink: #ffffff;
+
+  /*
+   * Usage colours, for the overview's ring only: one hue per use, none of
+   * them the red or amber of the impact levels. Checked as neighbours in
+   * the ring's order for colour-vision deficiencies in both themes; the key
+   * pairs each with its icon and name, so colour is never the only cue.
+   * `ink` is the text drawn on the fill.
+   */
+  --usage-rollup-state-proof: #257de0;
+  --usage-rollup-state-proof-ink: #ffffff;
+  --usage-privacy-proof: #00b894;
+  --usage-privacy-proof-ink: #0e1116;
+  --usage-membership-proof: #6a4ce2;
+  --usage-membership-proof-ink: #ffffff;
+  --usage-bridge-proof: #008a17;
+  --usage-bridge-proof-ink: #ffffff;
+  --usage-bls-signature: #ee7fac;
+  --usage-bls-signature-ink: #0e1116;
+  --usage-login-proof: #8a9a00;
+  --usage-login-proof-ink: #0e1116;
+  --usage-solvency-proof: #a8327e;
+  --usage-solvency-proof-ink: #ffffff;
+  --usage-indirect: #737373;
+  --usage-indirect-ink: #ffffff;
+
+  --radius: 6px;
+  --radius-lg: 12px;
+  --wrap: 1280px;
+  --gutter: clamp(16px, 4vw, 40px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0d11;
+    --surface: #12151b;
+    --surface-2: #191d24;
+    --text: #eceef2;
+    --text-2: #c6cad2;
+    --muted: #9aa1ad;
+    --line: #262b34;
+    --line-strong: #3a404c;
+    --accent: #f97066;
+    --link: #8db4ff;
+    --focus: #8db4ff;
+    --ok: #3ccb7f;
+    --track: #2c313b;
+    --stale: #f5b74f;
+    --stale-bg: #2a1f0b;
+
+    --impact-direct: #f97066;
+    --impact-direct-ink: #1a0503;
+    --impact-direct-soft: #3a1512;
+    --impact-direct-line: #f97066;
+    --impact-guarded: #fdb022;
+    --impact-guarded-ink: #1f1300;
+    --impact-guarded-soft: #3a2a08;
+    --impact-guarded-line: #fdb022;
+    --impact-unaffected: #a3a3a3;
+    --impact-unaffected-ink: #0b0d11;
+    --impact-unaffected-soft: #25272b;
+    --impact-unaffected-line: #a3a3a3;
+
+    --curve: #f97066;
+    --curve-ink: #1a0503;
+    --curve-soft: #2a1513;
+    --curve-line: #6e2c26;
+
+    --guard: #2ed3b7;
+    --guard-soft: #0f3d38;
+    --guard-ink: #b7f4e8;
+
+    --funds: #eceef2;
+    --funds-ink: #0b0d11;
+
+    --usage-rollup-state-proof: #338ced;
+    --usage-privacy-proof: #00a888;
+    --usage-membership-proof: #9887ef;
+    --usage-bridge-proof: #0aac23;
+    --usage-bls-signature: #e24d8b;
+    --usage-login-proof: #96a51c;
+    --usage-solvency-proof: #b84a94;
+    --usage-indirect: #a3a3a3;
+    --usage-rollup-state-proof-ink: #0b0d11;
+    --usage-privacy-proof-ink: #0b0d11;
+    --usage-membership-proof-ink: #0b0d11;
+    --usage-bridge-proof-ink: #0b0d11;
+    --usage-bls-signature-ink: #0b0d11;
+    --usage-login-proof-ink: #0b0d11;
+    --usage-solvency-proof-ink: #0b0d11;
+    --usage-indirect-ink: #0b0d11;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.15;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--surface-2);
+  padding: 0.05em 0.35em;
+  border-radius: 4px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.wrap {
+  max-width: var(--wrap);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* A designed section: surface, generous padding, its own header row. */
+.panel {
+  --panel-pad: clamp(16px, 3vw, 32px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--panel-pad);
+}
+
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 20px;
+  margin-bottom: clamp(14px, 2vw, 22px);
+}
+
+.panel-head h2 {
+  font-size: clamp(1.25rem, 2vw, 1.5rem);
+  font-weight: 760;
+  letter-spacing: -0.015em;
+}
+
+.panel-head .kicker {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.panel-head > a,
+.panel-head .action {
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.panel-lead {
+  max-width: 70ch;
+  margin-top: 6px;
+  color: var(--text-2);
+}
+
+/* Segmented control used for chart ranges and slice toggles. */
+.seg-control[hidden] {
+  display: none;
+}
+
+.seg-control {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.seg-control button {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.seg-control button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+/* Section heading used on both pages. */
+.section {
+  padding-block: clamp(40px, 6vw, 72px) 0;
+}
+
+.section-head {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 20px;
+  max-width: 72ch;
+}
+
+.section-head h2 {
+  font-size: clamp(1.4rem, 2.2vw, 1.75rem);
+  font-weight: 750;
+}
+
+.section-head p {
+  color: var(--text-2);
+}
+
+.kicker {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Small inline status flags (stale, no reading, migrated). Text, not colour alone. */
+.flag {
+  display: inline-block;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+
+.flag-stale {
+  color: var(--stale);
+  background: var(--stale-bg);
+  border-color: currentColor;
+  border-style: dashed;
+}
+
+.flag-ok {
+  color: var(--ok);
+  border-color: currentColor;
+}
+
+/* Form controls (table toolbar). */
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.btn {
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 6px 12px;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.btn:hover {
+  border-color: var(--text-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Page heading on the inner pages. */
+.page-head {
+  display: grid;
+  gap: 10px;
+  padding-block: clamp(28px, 5vw, 48px) 24px;
+}
+
+.page-head h1 {
+  font-size: clamp(2rem, 4.5vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.page-head p {
+  max-width: 72ch;
+  font-size: 1.0625rem;
+  color: var(--text-2);
+}

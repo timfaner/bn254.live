@@ -1,0 +1,93 @@
+id: scroll
+name: Scroll
+category: rollup
+website: https://scroll.io
+description: >-
+  ZK rollup on Ethereum proven with OpenVM. Stage 0 on ETHBEAT after its
+  Security Council was removed on 2026-06-01.
+verifiers:
+  - id: l1-verifier
+    name: L1 verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      Bundles are proven with OpenVM and finalised on Ethereum with a Halo2
+      KZG proof over BN254, checked by verifiers routed through the
+      MultipleVersionRollupVerifier.
+    impactRationale: >-
+      Only Scroll's whitelisted operators can finalise bundles in normal
+      operation, so an attacker also needs an operator key. The caveat: if an
+      L1 message or batch goes unfinalised for more than 7 days, enforced batch
+      mode lets anyone submit batches with proofs, which removes that second
+      line. Upgrades are instant (3/4 team multisig), and core contracts can be
+      paused through the PauseController.
+    loss:
+      summary: Tokens held on Ethereum in Scroll's L1 messenger and token gateways.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: sole-gate
+    proofSystem: halo2-kzg
+    trustedSetup: halo2-kzg-ppot
+    uses:
+      - openvm
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x4CEA3E866e7c57fD75CB0CA3E9F5f1151D4Ead3F"
+        label: MultipleVersionRollupVerifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x0d2A59fd7060460F07c30C2817b4E79576da01C6"
+        label: PlonkVerifierOpenVMv2 (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x39854DF30b3482Ef546F68B8981Fae5A2C426eA4"
+        label: OpenVM verifier, PostEuclid-2 (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x749fC77A1a131632a8b88e8703E489557660C75e"
+        label: OpenVM verifier, Galileo (listed by ETHBEAT)
+    mitigations:
+      - type: permissioned-prover
+        note: >-
+          Only whitelisted operators finalise bundles, unless enforced batch
+          mode activates after an L1 message or batch has gone unfinalised for
+          more than 7 days.
+        independentOfCurve: true
+      - type: pausable
+        note: >-
+          Core contracts can be paused through the PauseController (ETHBEAT).
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          Bundles are proven with OpenVM, whose STARK proofs are wrapped in a
+          Halo2 KZG proof over BN254; only the wrapper is checked on Ethereum,
+          so the inner proof does not stop a forged one.
+    precondition: >-
+      An attacker also needs an operator key, unless enforced batch mode is
+      active, in which anyone can submit batches with proofs.
+    upgradeability: upgradeable
+    migration:
+      stage: no-response
+      note: >-
+        No public statement from Scroll on BN254 was found as of 2026-12-09.
+        Bankless reported Scroll as silent on 2026-12-07.
+      updatedAt: 2026-12-09
+    exposure:
+      source: l2beat
+      key: scroll
+      note: >-
+        ETHBEAT canonically bridged value: tokens held on Ethereum in Scroll's
+        L1 messenger and token gateways. About $18.0M on 2026-12-09, mostly ETH
+        ($10.6M) and stablecoins ($6.8M). SCR, minted on Scroll, and externally
+        bridged tokens are excluded.
+    evidence:
+      - title: ETHBEAT, Scroll (state validation, permissions, TVS)
+        url: https://ethbeat.org/layer2s/projects/scroll
+      - title: ETHBEAT ZK catalog, OpenVM prover verifiers and trusted setup
+        url: https://ethbeat.org/zk-catalog/openvmprover
+      - title: Bankless, ZK teams scramble after the EF declares BN254 insecure
+        url: https://www.bankless.com/read/news/zk-teams-scramble-after-ethereum-foundation-declares-bn254-insecure
+        date: 2026-12-07

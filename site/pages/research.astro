@@ -1,0 +1,86 @@
+---
+/**
+ * Research timeline from registry/findings.yaml, and the security levels the
+ * findings claim, styled by review status.
+ */
+import Base from '../layouts/Base.astro';
+import Banner from '../components/Banner.astro';
+import Figure from '../components/Figure.astro';
+import Estimates from '../components/Estimates.astro';
+import StepChart from '../components/charts/StepChart.astro';
+import FindingList from '../components/FindingList.astro';
+import { getData } from '../utils/data';
+import { getStrings } from '../i18n';
+import { date } from '../utils/format';
+
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const r = t.research;
+const { findings, banner, estimates, today } = getData();
+const claims = findings.filter((f) => f.securityBits !== undefined);
+const hasReviewed = claims.some((f) => f.review === 'reviewed');
+---
+
+<Base title={r.pageTitle} description={r.metaDescription}>
+  <Banner slot="banner" finding={banner} />
+  <div class="wrap page-head">
+    <h1>{r.title}</h1>
+    <p>{r.intro}</p>
+  </div>
+
+  <div class="wrap">
+    <Estimates reviewed={estimates.reviewed} claimed={estimates.claimed} />
+  </div>
+
+  <div class="wrap panels">
+    <section class="panel" aria-labelledby="fig-estimate-title">
+      <Figure
+        n={1}
+        id="fig-estimate"
+        title={r.figEstimate}
+        caption={[
+          claims.length > 0 && r.estimateCaption(claims.length, date(claims[0]!.date, L), date(claims.at(-1)!.date, L)),
+          claims.length > 0 && (hasReviewed ? r.estimateLine : r.estimateNoReviewed),
+        ]}
+        method="/methodology/#research"
+      >
+        <StepChart findings={findings} end={today} ariaLabel={r.figEstimate} />
+      </Figure>
+    </section>
+
+    <section class="panel" aria-labelledby="timeline-title">
+      <div class="panel-head">
+        <h2 id="timeline-title">{r.timeline}</h2>
+      </div>
+      {
+        findings.length > 0 ? (
+          <FindingList findings={findings} full bannerId={banner?.id ?? null} />
+        ) : (
+          <p class="muted">{r.empty}</p>
+        )
+      }
+    </section>
+  </div>
+</Base>
+
+<!-- Open the timeline entry the URL hash points at (banner, chart markers, estimate cards). -->
+<script is:inline>
+  (function () {
+    function openTarget() {
+      var id = decodeURIComponent(location.hash.slice(1));
+      var el = id && document.getElementById(id);
+      var d = el && el.querySelector('details');
+      if (d) d.open = true;
+    }
+    openTarget();
+    addEventListener('hashchange', openTarget);
+  })();
+</script>
+
+<style>
+  .panels {
+    display: grid;
+    gap: clamp(16px, 2.4vw, 28px);
+    padding-top: clamp(24px, 4vw, 40px);
+  }
+</style>

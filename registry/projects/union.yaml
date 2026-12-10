@@ -1,0 +1,75 @@
+id: union
+name: Union
+category: bridge
+website: https://union.build
+description: >-
+  Union is a Cosmos SDK chain built for bridging, with mainnet chain ID
+  union-1. Its consensus, CometBLS, uses aggregated BLS signatures over BN254
+  so that its headers can be proven cheaply on other chains. Union's Galois
+  prover and the light clients that check its proofs on other chains are not
+  recorded here: whether its BN254 Groth16 path is used on mainnet was not
+  established.
+verifiers:
+  - id: cometbls-consensus
+    name: CometBLS signatures
+    curve: bn254
+    usage: bls-signature
+    impact: direct
+    summary: >-
+      Union validators sign blocks with BLS signatures over BN254 (public keys
+      on G1, signatures on G2). The signatures on a block are aggregated and
+      checked against the aggregate of the signers' public keys, inside
+      union-1's own consensus, with no contract.
+    impactRationale: >-
+      For a given signer set and message the check is against one aggregate
+      key, so solving that one key is enough to sign a block commit; the
+      validators' keys need not be broken one by one. A forged commit would
+      authenticate headers that union-1 never finalized, and light clients
+      that follow Union's headers would accept them. The voting-power check
+      does not depend on BN254 but cannot tell a forged signature from a real
+      one, so nothing independent of BN254 stands in the way. Only validators
+      sign; who may relay signed headers to other chains is set per
+      connection and not covered here. Funds released on other chains depend
+      on their own light clients and are not covered here either.
+    loss:
+      summary: >-
+        The authenticity of union-1 block commits, which light clients and
+        bridges that follow Union's headers rely on.
+      kind: attestation
+      owner: downstream-apps
+    location: chain-native
+    checks: signature
+    submitter: operator
+    status: live
+    proofRole: attestation
+    proofSystem: bls-aggregate
+    uses: []
+    dependsOn: []
+    contracts: []
+    mitigations: []
+    nonDefences:
+      - type: threshold-signers
+        note: >-
+          A commit needs signatures from validators with enough voting power,
+          but for a given signer set and message the check is against one
+          aggregate key, so solving that one key is enough. Another signer set
+          is another aggregate key.
+    upgradeability: unknown
+    migration:
+      stage: unknown
+      note: >-
+        The sources checked give no upgrade control, governance delay,
+        emergency path or plan to change the consensus curve.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        No figure is tracked. No value relying on Union's header
+        authentication could be attributed to it (2026-12-09).
+    evidence:
+      - title: Union docs, CometBLS (aggregated BLS signatures)
+        url: https://docs.union.build/architecture/cometbls/
+      - title: Union galoisd BLS gadget (BN254 pairing check, aggregate public key)
+        url: https://github.com/unionlabs/union/blob/031785bb6dc6b957c624e62bc64c184409c97d7b/galoisd/pkg/bls/api.go
+      - title: Union docs, mainnet union-1
+        url: https://docs.union.build/infrastructure/mainnet/

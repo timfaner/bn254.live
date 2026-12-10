@@ -1,0 +1,138 @@
+id: ibc-eureka
+name: IBC Eureka
+category: bridge
+website: https://ibcprotocol.dev
+description: >-
+  IBC v2 (Eureka) connects Cosmos SDK chains with Ethereum. On Ethereum the
+  ICS26Router accepts packets after an SP1-powered Tendermint light client
+  (SP1 ICS-07) has checked the counterparty chain's consensus state and
+  packet commitments. ICS-20 token transfers and other IBC apps act on the
+  packets. Only connections that use this client are covered here.
+verifiers:
+  - id: sp1-ics07-client
+    name: SP1 ICS-07 client
+    curve: bn254
+    usage: bridge-proof
+    impact: guarded
+    summary: >-
+      SP1ICS07Tendermint contracts on Ethereum verify SP1 proofs of Cosmos
+      SDK consensus updates and packet membership. They verify through
+      Succinct's Groth16 gateway; a packet received at block 26,593,082 for
+      client cosmoshub-0 reached the v6.1.0 Groth16 verifier over BN254.
+    impactRationale: >-
+      A forged proof would make the router accept packets the counterparty
+      chain never sent, and the IBC apps behind it would act on them; the
+      sample packet released WETH from an ICS-20 escrow on Ethereum. The
+      clients accept calls only from the ICS26Router, and the router's
+      recvPacket and updateClient are restricted: at block 26,593,082 both
+      required the relayer role in the IBC AccessManager, which the sample's
+      sender held. That check does not depend on BN254 and runs before a
+      packet is handled, so the verifier is guarded. It does not stop a
+      whitelisted relayer or anyone holding a stolen relayer key. Roles were
+      read at the sample block only.
+    loss:
+      summary: >-
+        Tokens held in ICS-20 escrow on Ethereum, which IBC apps release when
+        the router accepts a packet through these clients, and the integrity
+        of the Cosmos chain state other IBC messages rely on.
+      kind: downstream-funds
+      owner: downstream-apps
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: attestation
+    proofSystem: groth16
+    trustedSetup: sp1-groth16
+    uses:
+      - succinct-sp1-groth16
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x3aF134307D5Ee90faa2ba9Cdba14ba66414CF1A7"
+        label: ICS26Router proxy (eureka-ops mainnet deployment)
+      - chain: ethereum
+        address: "0x4bB8A05D5b40dF7a3B97770E1943461B681B62E9"
+        label: SP1ICS07Tendermint, client cosmoshub-0 (eureka-ops mainnet deployment)
+      - chain: ethereum
+        address: "0x4025e4AE88B14D9FD5749E61e5adba98Ba39e1F6"
+        label: SP1ICS07Tendermint, client client-4 (eureka-ops mainnet deployment)
+    mitigations:
+      - type: submitter-allowlist
+        label: Relayer role
+        note: >-
+          Only addresses with the relayer role can call the router's
+          recvPacket and updateClient; at block 26,593,082 the role was
+          required and the sample's sender held it. This does not stop a
+          whitelisted relayer or a stolen relayer key, and the AccessManager
+          admin can change who holds the role.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: pausable
+        note: >-
+          Holders of the pauser role can pause the IBC apps. Nothing makes a
+          packet wait before it takes effect, so a pause only stops later
+          packets.
+        independentOfCurve: true
+        actsBeforeLoss: false
+      - type: security-council
+        note: >-
+          A Security Council restarts frozen clients and can upgrade the
+          contracts. The IBC contracts do not enforce its timelock, and it acts
+          only after a problem is noticed, not before a forged packet takes
+          effect.
+        independentOfCurve: true
+        actsBeforeLoss: false
+      - type: rate-limit
+        note: >-
+          The contracts have a rate limiter role that can cap ERC-20
+          withdrawals per token. Whether limits are set for this connection
+          was not checked.
+        independentOfCurve: true
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          SP1's core proof system is STARK-based, but only the final Groth16
+          proof over BN254 is checked on Ethereum, so the inner proof does not
+          stop a forged one.
+    precondition: >-
+      A forged proof also needs a whitelisted relayer's key. The allowlist does
+      not stop a relayer operator or a stolen relayer key.
+    upgradeability: upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        Succinct plans to move SP1's PLONK and Groth16 wrappers to BLS12-381.
+        Whether and when these clients follow is not known; at block
+        26,593,082 the sample still used the v6.1.0 Groth16 verifier over
+        BN254. Which phase 2 verifying key and transcript the current setup
+        comes from was not established. The router's upgrades are authorised
+        through the AccessManager; the actual delay and any emergency path
+        were not established.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        No figure is tracked. The ICS-20 escrow on Ethereum depends on these
+        clients, but its balance was not read and no amount could be
+        attributed to this path (2026-12-09). The value at risk is counted
+        as unknown, not as zero.
+    evidence:
+      - title: eureka-ops, Ethereum mainnet deployment (router, clients, SP1 verifier)
+        url: https://github.com/cosmos/eureka-ops/blob/main/deployments/mainnet/1.json
+      - title: SP1ICS07Tendermint (router-only calls, SP1 proof verification)
+        url: https://github.com/lfdt-ibc/ibc-contracts/blob/64695be77471b9e321bc72337b4e6acbe01e2b7a/ibc-solidity/contracts/light-clients/sp1-ics07/SP1ICS07Tendermint.sol
+      - title: ICS26Router (restricted recvPacket, pause and upgrade)
+        url: https://github.com/lfdt-ibc/ibc-contracts/blob/64695be77471b9e321bc72337b4e6acbe01e2b7a/ibc-solidity/contracts/ICS26Router.sol
+      - title: IBC contracts README, security assumptions, Security Council and roles
+        url: https://github.com/lfdt-ibc/ibc-contracts/blob/64695be77471b9e321bc72337b4e6acbe01e2b7a/README.md
+      - title: IBC AccessManager on Etherscan (function roles, relayer role holders)
+        url: https://etherscan.io/address/0x3fa3f45acE1645614c80679AeEcE0A82A93c77Ec#readContract
+      - title: Ethereum transaction, recvPacket through client cosmoshub-0 (block 26,593,082)
+        url: https://etherscan.io/tx/0x66c8322a0e92ba02bb0afbf0ad48b3cffb0fcdaad79b18497be99da356f044ec
+        date: 2026-12-09
+      - title: Call trace of that transaction (SP1 Groth16 gateway to the v6.1.0 Groth16 verifier, ICS-20 escrow)
+        url: https://eth.blockscout.com/api/v2/transactions/0x66c8322a0e92ba02bb0afbf0ad48b3cffb0fcdaad79b18497be99da356f044ec/raw-trace
+      - title: Succinct statement on BN254
+        url: https://x.com/SuccinctLabs/status/2130311377717715258
+        date: 2026-12-08

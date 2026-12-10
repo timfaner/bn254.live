@@ -1,0 +1,109 @@
+id: self
+name: Self
+category: identity
+website: https://self.xyz/
+description: >-
+  Self (formerly OpenPassport) lets people prove facts from a passport or ID
+  card, such as age or nationality, without revealing the document. A user
+  first registers an identity commitment on Celo with a Groth16 proof that the
+  document was signed under a trusted certificate; apps then verify
+  disclosure proofs against the registered set through the same hub. Only the
+  registration check is recorded here.
+verifiers:
+  - id: registration-verifier
+    name: IdentityVerificationHub (registration)
+    curve: bn254
+    usage: membership-proof
+    impact: guarded
+    summary: >-
+      The IdentityVerificationHub on Celo checks a Groth16 registration proof
+      over BN254 before it adds an identity commitment to the registry. The
+      deployed implementation also requires a signature over the proof from a
+      TEE prover key registered on the hub.
+    impactRationale: >-
+      Self holds no funds. A forged registration proof would add an identity
+      for a document that does not exist, and apps would accept the attributes
+      it discloses. The trusted certificate roots are checked at registration
+      but only constrain the proof's public inputs. The hub also checks a
+      secp256k1 signature over the proof and its public signals from a
+      registered prover key. Self's prover signs only proofs it has generated
+      inside its enclave, and the key never leaves the enclave, so a forged
+      proof also needs a compromised enclave or a key registered by the
+      attacker. That signature does not use BN254 and is checked before the
+      commitment is stored.
+    loss:
+      summary: >-
+        The claim that each registered identity comes from a genuine passport
+        or ID card, which apps rely on for checks such as age or nationality.
+      kind: attestation
+      owner: downstream-apps
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: attestation
+    proofSystem: groth16
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: celo
+        address: "0xe57F4773bd9c9d8b6Cd70431117d353298B9f5BF"
+        label: IdentityVerificationHub proxy (Self docs)
+    mitigations:
+      - type: co-signature
+        label: TEE prover signature
+        note: >-
+          registerCommitment rejects a proof unless a secp256k1 signature over
+          keccak256 of the proof and its public signals recovers to a prover
+          key registered on the hub. Keys are generated inside Self's TEE
+          prover (Google Cloud Confidential Space) and registered by the hub's
+          prover account with a Groth16 proof of the enclave's attestation; the
+          curve of that attestation verifier was not checked. SECURITY_ROLE can
+          revoke keys.
+        independentOfCurve: true
+        actsBeforeLoss: true
+    nonDefences: []
+    precondition: >-
+      A forged proof also needs a signature from a registered prover key: a
+      compromised Self enclave, or control of the hub's prover account, which
+      registers new keys.
+    upgradeability: upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        No published plan to move Self's circuits off BN254 was found. The hub
+        is a UUPS proxy that holders of SECURITY_ROLE can upgrade, and they can
+        also replace each circuit's verifier. The source describes the role as
+        a 3/5 multisig; its holders, any delay and an emergency path were not
+        checked on chain. Which ceremony each registration circuit's verifying
+        key comes from is not known.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        Self holds no funds. Value in apps that act on a Self verification is
+        not tracked.
+    evidence:
+      - title: Self docs, deployed contracts (IdentityVerificationHub on Celo)
+        url: https://docs.self.xyz/docs/self-pass/contracts/deployed-contracts/
+      - title: Celo registerCommitment transaction through the hub (block 84,922,261)
+        url: https://celo.blockscout.com/tx/0x69ed91075de5acbaefb9a9f3d543d8a4e169c1ce47d59980b748b2167d4340d2
+        date: 2026-12-09
+      - title: >-
+          Internal calls of that transaction (IdentityVerificationHubImplV2,
+          ProverSignatureLib, ecrecover, BN254 pairing precompile)
+        url: https://celo.blockscout.com/api/v2/transactions/0x69ed91075de5acbaefb9a9f3d543d8a4e169c1ce47d59980b748b2167d4340d2/internal-transactions
+        date: 2026-12-09
+      - title: >-
+          IdentityVerificationHubImplV2, verified source on Celo
+          (registerCommitment, _verifyProverSignature, upgrades by
+          SECURITY_ROLE)
+        url: https://celo.blockscout.com/address/0x90e907E4AaB6e9bcFB94997Af4A097e8CAadBdf3?tab=contract
+      - title: ProverSignatureLib (recovers the TEE prover key that signed a proof)
+        url: https://github.com/selfxyz/self/blob/fc48738b666ad9b629abc2faee0eef388c41a558/contracts/contracts/libraries/ProverSignatureLib.sol
+      - title: Self TEE prover server, signs each proof it generates
+        url: https://github.com/selfxyz/tee-prover-server/blob/17e2007432dd454ff9270c9b0cde6bba816ebd43/src/main.rs#L427
+      - title: Self TEE prover server, README (enclave key never leaves enclave memory)
+        url: https://github.com/selfxyz/tee-prover-server/blob/17e2007432dd454ff9270c9b0cde6bba816ebd43/README.md
+      - title: Self main repository (circuits and contracts)
+        url: https://github.com/selfxyz/self

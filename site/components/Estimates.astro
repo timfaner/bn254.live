@@ -1,0 +1,179 @@
+---
+/**
+ * The security estimates, never one unreviewed number alone: the latest
+ * reviewed figure and the lowest claim made since, side by side, each with
+ * who made it (the finding's title), when, and its review status.
+ */
+import type { Finding } from '@schema/findings';
+import ReviewBadge from './ReviewBadge.astro';
+import { getStrings } from '../i18n';
+import { date } from '../utils/format';
+
+interface Props {
+  reviewed: Finding | null;
+  claimed: Finding | null;
+  compact?: boolean;
+  /** Make the label an h3 (inside a section with its own h2). */
+  heading?: boolean;
+}
+const { reviewed, claimed, compact = false, heading = false } = Astro.props;
+const Head = heading ? 'h3' : 'p';
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const o = t.overview;
+const items = [
+  reviewed && { label: o.estimateReviewed, f: reviewed },
+  claimed && { label: o.estimateClaimed(reviewed !== null), f: claimed },
+].filter((x): x is { label: string; f: Finding } => Boolean(x));
+
+// How much less work the lowest claim means than the reviewed estimate.
+const gapBits =
+  reviewed?.securityBits !== undefined && claimed?.securityBits !== undefined
+    ? reviewed.securityBits - claimed.securityBits
+    : 0;
+const gap =
+  gapBits >= 1
+    ? o.bits.gap(
+        reviewed!.securityBits!,
+        claimed!.securityBits!,
+        new Intl.NumberFormat(L, { notation: 'compact', compactDisplay: 'long', maximumSignificantDigits: 2 }).format(
+          2 ** gapBits,
+        ),
+      )
+    : null;
+---
+
+{
+  items.length > 0 && (
+    <div class:list={['est', { compact }]}>
+      <Head class="head">{o.estimatesLabel}</Head>
+      <ul>
+        {items.map(({ label, f }) => (
+          <li>
+            <span class="label">{label}</span>
+            <span class="value num">{o.estimateValue(f.securityBits!)}</span>
+            <ReviewBadge review={f.review} />
+            <a class="who" href={`/research/#${f.id}`}>
+              {f.title}
+            </a>
+            <time class="when" datetime={f.date}>
+              {date(f.date, L)}
+            </time>
+            {f.inPractice && (
+              <p class="practice">
+                <strong>{o.inPractice}</strong>{' '}
+                {f.inPractice}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p class="note">{o.estimatesNote}</p>
+      <div class="bits">
+        <p class="bits-title">{o.bits.title}</p>
+        <p>
+          {o.bits.scale}{' '}
+          {gap && <strong>{gap}</strong>}
+        </p>
+        <p>{o.bits.caveat}</p>
+      </div>
+    </div>
+  )
+}
+
+<style>
+  .est {
+    display: grid;
+    gap: 8px;
+  }
+  .head {
+    line-height: 1.5;
+    font-size: 0.75rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 10px;
+  }
+  li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 4px 10px;
+    padding: 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .label {
+    grid-column: 1 / -1;
+    font-size: 0.8125rem;
+    font-weight: 650;
+    color: var(--text-2);
+  }
+  .value {
+    font-size: 1.5rem;
+    font-weight: 760;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .who {
+    grid-column: 1 / -1;
+    font-size: 0.875rem;
+  }
+  .when {
+    grid-column: 1 / -1;
+    font-size: 0.8125rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .note {
+    font-size: 0.8125rem;
+    color: var(--muted);
+    max-width: 80ch;
+  }
+  .practice {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .practice strong {
+    color: var(--text);
+    font-weight: 650;
+  }
+  .bits {
+    display: grid;
+    gap: 4px;
+    max-width: 80ch;
+    padding: 10px 12px;
+    border-left: 3px solid var(--line-strong);
+    background: var(--bg);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .bits-title {
+    font-weight: 700;
+    color: var(--text);
+  }
+  .bits strong {
+    color: var(--text);
+    font-weight: 650;
+  }
+  .compact li {
+    padding: 10px 12px;
+  }
+  .compact .value {
+    font-size: 1.25rem;
+  }
+</style>

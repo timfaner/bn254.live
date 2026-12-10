@@ -1,0 +1,566 @@
+---
+/**
+ * One verifier drawn as a stack of bricks, from site/charts/stack.ts.
+ *
+ * DOM order is the reading order, bottom to top: the column is an ordered
+ * list of layers starting at the curve, then the safeguards, then the funds.
+ * CSS flips it into a stack, so without CSS (or with a screen reader) it is a
+ * plain text list of the layers. No JavaScript.
+ *
+ * `column` draws only what the verifier is built on, for the project page's
+ * "What is it shared with?": the curve, the trusted setup, shared components
+ * (named by their kind) and upstream verifiers, then the verifier. The
+ * safeguards, the funds, the migration target, the lock and the proof
+ * scheme are left out because that page answers them under their own
+ * questions.
+ */
+import type { VerifierRow, VerifierLinks } from '@lib/aggregate';
+import type { Component } from '@schema/registry';
+import type { Finding } from '@schema/findings';
+import { stackModel, type Brick } from '../../charts/stack';
+import { getStrings } from '../../i18n';
+import { date, usdCompact, usdFull } from '../../utils/format';
+import { mitigationName, proofSystemName, setupName } from '../../utils/names';
+
+interface Props {
+  row: VerifierRow;
+  links: ReadonlyMap<string, VerifierLinks>;
+  /** Shown on the foundation brick (title) and in the caption. */
+  estimates?: { reviewed: Finding | null; claimed: Finding | null };
+  /** Smaller, names only: for the archetypes (overview cards, methodology). */
+  compact?: boolean;
+  /** Link setup, component and parent bricks to their pages. */
+  linked?: boolean;
+  /** Only the column, without the proof-system brick (see above). */
+  column?: boolean;
+}
+const { row, links, estimates, compact = false, linked = true, column = false } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const s = t.stack;
+const m = stackModel(row, links);
+const rows = column ? m.rows.filter((bricks) => bricks.some((b) => b.role !== 'proof')) : m.rows;
+const byKey = new Map<string, VerifierRow>([[row.key, row], ...(links.get(row.key)?.parents ?? []).map((p) => [p.key, p] as const)]);
+const byComponent = new Map<string, Component>((links.get(row.key)?.components ?? []).map((c) => [c.id, c]));
+
+const targetName = (v: string) => t.targets[v] ?? v;
+const estimate = (f: Finding | null) =>
+  f && f.securityBits !== undefined ? s.estimate(f.securityBits, f.title, date(f.date, L), t.reviews[f.review].name) : null;
+const estimateText = estimates ? s.estimates(estimate(estimates.reviewed), estimate(estimates.claimed)) : '';
+
+const roleLabel = (b: Brick) => {
+  if (b.role === 'self') return m.signature ? s.roles.selfSignature : s.roles.self;
+  const component = b.role === 'component' ? byComponent.get(b.value ?? '') : undefined;
+  return column && component ? t.componentKinds[component.kind] : s.roles[b.role];
+};
+
+const href = (b: Brick) => {
+  if (b.role === 'component') return `/components/${b.value}/`;
+  if (b.role === 'setup') return `/components/#setup-${b.value}`;
+  const [p, v] = (b.value ?? '').split('/');
+  return `/projects/${p}/#${v}`;
+};
+
+const hasLeg = !column && (m.safeguards.length > 0 || m.emptySlot);
+const top = m.top;
+const topLabel =
+  top.kind === 'uncounted'
+    ? s.top.uncounted
+    : top.kind === 'migrated'
+      ? s.top.migrated
+      : m.signature
+        ? s.top.fundsSignature
+        : s.top.funds;
+const topValue =
+  top.kind === 'funds'
+    ? usdCompact(top.usd, L)
+    : top.kind === 'no-reading'
+      ? s.top.noReading
+      : top.kind === 'untracked'
+        ? s.top.untracked
+        : top.kind === 'migrated'
+          ? s.top.migratedValue
+          : null;
+const reliedOn = top.reliedOn ? s.top.reliedOn(top.reliedOn.count, top.reliedOn.usd !== null ? usdCompact(top.reliedOn.usd, L) : null) : null;
+---
+
+<figure
+  class:list={['stack', `impact-${m.impact}`, { compact, signature: m.signature, migrated: top.kind === 'migrated' && !column }]}
+  aria-label={s.label(`${row.project.name} (${row.verifier.name})`)}
+>
+  <div class:list={['body', { 'no-leg': !hasLeg }]}>
+    <ol class="column" aria-label={s.column}>
+      {
+        rows.map((bricks) => (
+          <li class="row">
+            {bricks.map((b) => {
+              const other = b.role === 'parent' || b.role === 'self' ? byKey.get(b.value ?? '') : undefined;
+              const component = b.role === 'component' ? byComponent.get(b.value ?? '') : undefined;
+              const Tag =
+                linked && ((b.role === 'parent' && other) || component || (b.role === 'setup' && b.value))
+                  ? 'a'
+                  : 'span';
+              return (
+                <Tag
+                  class:list={['brick', `b-${b.role}`, { none: b.value === null && (b.role === 'setup' || b.role === 'proof') }]}
+                  href={Tag === 'a' && b.value ? href(b) : undefined}
+                  title={b.role === 'curve' ? [s.curveTitle, estimateText].filter(Boolean).join(' ') : undefined}
+                >
+                  <span class="k">{roleLabel(b)}</span>
+                  {b.role === 'curve' && (
+                    <span class="v curve-name">{t.curves[row.verifier.curve]}</span>
+                  )}
+                  {b.role === 'curve' && (
+                    <svg class="crack" viewBox="0 0 40 60" preserveAspectRatio="none" aria-hidden="true">
+                      <path d="M24 0 17 14 25 22 15 36 22 44 16 60" vector-effect="non-scaling-stroke" />
+                      <path d="M25 22 33 27" vector-effect="non-scaling-stroke" />
+                    </svg>
+                  )}
+                  {b.role === 'keys' && (
+                    <span class="v">
+                      <span class="keys" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      {s.keysValue}
+                    </span>
+                  )}
+                  {b.role === 'setup' && <span class="v">{b.value ? setupName(b.value) : s.noneRecorded}</span>}
+                  {b.role === 'proof' && <span class="v">{b.value ? proofSystemName(b.value, t) : s.noneRecorded}</span>}
+                  {(b.role === 'parent' || b.role === 'self') && other && (
+                    <span class="v">
+                      {other.project.name}
+                      {!compact && <span class="sub">{other.verifier.name}</span>}
+                    </span>
+                  )}
+                  {component && <span class="v">{component.name}</span>}
+                  {b.role === 'self' && m.locked && !column && (
+                    <span class="lock" title={s.lockedTitle}>
+                      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                        <rect x="3" y="7" width="10" height="7.5" rx="1.5" />
+                        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" />
+                      </svg>
+                      {s.locked}
+                    </span>
+                  )}
+                </Tag>
+              );
+            })}
+          </li>
+        ))
+      }
+    </ol>
+
+    {
+      hasLeg && (
+        <ul class="leg" aria-label={s.leg}>
+          {m.safeguards.map((g) => (
+            <li class="guard" title={g.note}>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M8 1.5 13.5 3.5v4c0 3.4-2.3 5.8-5.5 7-3.2-1.2-5.5-3.6-5.5-7v-4Z" />
+              </svg>
+              <span>{mitigationName(g, t)}</span>
+            </li>
+          ))}
+          {m.emptySlot && (
+            <li class="empty">
+              <span class="empty-k">{m.signature ? s.emptySlotSignature : s.emptySlot}</span>
+              {!compact && <span class="sub">{s.emptySlotSub}</span>}
+            </li>
+          )}
+        </ul>
+      )
+    }
+  </div>
+
+  {
+    !column && (
+      <p class:list={['slab', `top-${top.kind}`]} title={top.usd !== null ? usdFull(top.usd, L) : undefined}>
+        <span class="k">{topLabel}</span>
+        {topValue && <span class="v num">{topValue}</span>}
+        {reliedOn && <span class="sub">{reliedOn}</span>}
+      </p>
+    )
+  }
+
+  {
+    m.ghost && !compact && !column && (
+      <p class="ghost">
+        <span class="k">{s.ghost}</span>
+        <span class="v">{targetName(m.ghost.target)}</span>
+        <span class="sub">{t.stages[m.ghost.stage].name}</span>
+      </p>
+    )
+  }
+
+  {
+    m.other.length > 0 && !compact && !column && (
+      <p class="other">
+        {s.other}{' '}
+        {m.other.map((o, i) => (
+          <>
+            <span title={o.note}>{mitigationName(o, t)}</span>
+            {i < m.other.length - 1 ? ', ' : ''}
+          </>
+        ))}
+      </p>
+    )
+  }
+
+  {estimateText && !compact && !column && <figcaption class="caption">{estimateText}</figcaption>}
+</figure>
+
+<style>
+  .stack {
+    --gap: 5px;
+    --stud: 5px;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(96px, 32%);
+    gap: var(--gap) 10px;
+    align-items: stretch;
+  }
+  .body.no-leg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The slab sits on top of the column (and the leg) but reads last. */
+  .slab {
+    order: -1;
+  }
+  .ghost {
+    order: 2;
+  }
+  .other,
+  .caption {
+    order: 3;
+  }
+
+  /* ---- column: bricks with studs, all in the curve's family colour ---- */
+  .column {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--gap);
+  }
+  .row {
+    display: flex;
+    gap: var(--gap);
+    margin-top: var(--stud);
+  }
+  .brick {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    min-height: 3rem;
+    padding: 7px 10px 7px 12px;
+    border-radius: 4px;
+    background: var(--curve-soft);
+    border: 1px solid var(--curve-line);
+    border-left: 4px solid var(--curve);
+    color: var(--text);
+    text-decoration: none;
+  }
+  /* Two studs on top of every brick, like the bricks they are named after. */
+  .brick::before,
+  .brick::after {
+    content: '';
+    position: absolute;
+    top: calc(-1 * var(--stud) - 1px);
+    width: 14px;
+    height: var(--stud);
+    border-radius: 3px 3px 0 0;
+    background: var(--curve-line);
+  }
+  .brick::before {
+    left: 22%;
+  }
+  .brick::after {
+    right: 22%;
+  }
+  a.brick:hover {
+    background: color-mix(in srgb, var(--curve-soft) 70%, var(--curve-line));
+  }
+  a.brick:hover .v {
+    text-decoration: underline;
+  }
+  .k {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .v {
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  .sub {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 450;
+    color: var(--muted);
+  }
+  .brick.none .v {
+    font-weight: 450;
+    font-style: italic;
+    color: var(--muted);
+  }
+
+  .b-curve {
+    background: var(--curve);
+    border-color: var(--curve);
+    color: var(--curve-ink);
+    min-height: 3.5rem;
+  }
+  .b-curve::before,
+  .b-curve::after {
+    background: var(--curve);
+  }
+  .b-curve .k {
+    color: inherit;
+    opacity: 0.85;
+  }
+  .curve-name {
+    font-size: 1.125rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  /* A hairline crack through the foundation: it is the brick in question. */
+  .crack {
+    position: absolute;
+    top: 0;
+    right: 16%;
+    width: 34px;
+    height: 100%;
+    fill: none;
+    stroke: var(--curve-ink);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    opacity: 0.7;
+    pointer-events: none;
+  }
+
+  .keys {
+    display: flex;
+    gap: 4px;
+    margin: 2px 0 4px;
+  }
+  .keys i {
+    width: 16px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--curve);
+    opacity: 0.75;
+  }
+
+  .lock {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 1px 7px 1px 5px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: var(--text-2);
+  }
+  .lock svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+  }
+
+  /* ---- leg: independent safeguards, a different shape and colour ---- */
+  .leg {
+    list-style: none;
+    margin: var(--stud) 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+  }
+  .guard {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 2.25rem;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: repeating-linear-gradient(
+        135deg,
+        transparent 0 6px,
+        color-mix(in srgb, var(--guard) 10%, transparent) 6px 8px
+      ),
+      var(--guard-soft);
+    border: 1.5px solid var(--guard);
+    color: var(--guard-ink);
+    font-weight: 650;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+  }
+  .guard svg {
+    flex: none;
+    fill: var(--guard);
+  }
+  .empty {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1.5px dashed var(--line-strong);
+    color: var(--text-2);
+    text-align: center;
+  }
+  .empty-k {
+    font-weight: 650;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+  }
+
+  /* ---- the funds slab on top ---- */
+  .slab {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 10px 14px;
+    border-radius: 6px;
+    background: var(--funds);
+    color: var(--funds-ink);
+  }
+  .slab .k {
+    color: inherit;
+    opacity: 0.75;
+  }
+  .slab .v {
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .slab .sub {
+    flex-basis: 100%;
+    color: inherit;
+    opacity: 0.8;
+  }
+  .top-no-reading .v,
+  .top-untracked .v,
+  .top-migrated .v {
+    font-size: 0.9375rem;
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+  .slab.top-uncounted {
+    background: transparent;
+    color: var(--text-2);
+    border: 1.5px dashed var(--line-strong);
+  }
+
+  /* ---- planned replacement: a ghost foundation under the real one ---- */
+  .ghost {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    border: 1.5px dashed var(--muted);
+    color: var(--text-2);
+  }
+  .ghost .v {
+    font-weight: 600;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .ghost .sub {
+    display: inline;
+  }
+
+  .other,
+  .caption {
+    margin: 4px 0 0;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .other span[title] {
+    color: var(--text-2);
+    font-weight: 600;
+  }
+
+  /* A completed migration: the old column is drawn faded. */
+  .migrated .body {
+    opacity: 0.45;
+  }
+  .slab.top-migrated {
+    background: var(--ok);
+    color: var(--surface);
+  }
+
+  /* ---- compact: the explainer's archetypes ---- */
+  .compact {
+    --gap: 4px;
+    --stud: 4px;
+    font-size: 0.8125rem;
+  }
+  .compact .brick {
+    min-height: 2.5rem;
+    padding: 5px 8px 5px 10px;
+  }
+  .compact .b-curve {
+    min-height: 2.75rem;
+  }
+  .compact .k {
+    font-size: 0.625rem;
+  }
+  .compact .guard,
+  .compact .empty-k {
+    font-size: 0.75rem;
+  }
+  .compact .slab .v {
+    font-size: 1.0625rem;
+  }
+
+  @media (max-width: 480px) {
+    .body {
+      grid-template-columns: minmax(0, 1fr) minmax(86px, 36%);
+      column-gap: 8px;
+    }
+    .brick {
+      padding-inline: 10px 8px;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .brick,
+    .guard,
+    .slab {
+      border: 1px solid CanvasText;
+    }
+  }
+</style>

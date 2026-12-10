@@ -1,0 +1,171 @@
+---
+/**
+ * Findings, newest first. Compact on the overview (links to the timeline);
+ * full on the research page, where the title opens the entry's summary (a
+ * native <details>, open for the current banner; the page opens the one the
+ * URL hash targets) and sources stay visible. Registry text is rendered as
+ * text.
+ */
+import type { Finding } from '@schema/findings';
+import ReviewBadge from './ReviewBadge.astro';
+import { getStrings } from '../i18n';
+import { date } from '../utils/format';
+
+interface Props {
+  /** Oldest first, as loaded; numbered in that order. */
+  findings: Finding[];
+  /** Show at most this many (newest). */
+  limit?: number;
+  full?: boolean;
+  bannerId?: string | null;
+}
+const { findings, limit, full = false, bannerId = null } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const r = t.research;
+const numbered = findings.map((f, i) => ({ f, n: i + 1 })).reverse();
+const shown = limit ? numbered.slice(0, limit) : numbered;
+---
+
+<ol class:list={['findings', { full }]}>
+  {
+    shown.map(({ f, n }) => (
+      <li id={full ? f.id : undefined}>
+        <span class="n num" aria-hidden="true">
+          {n}
+        </span>
+        <div class="body">
+          <p class="meta">
+            <time datetime={f.date}>{date(f.date, L)}</time>
+            <span class="kind">{t.findingKinds[f.kind]}</span>
+            {f.securityBits !== undefined && <span class="bits">{r.claim(f.securityBits)}</span>}
+            <ReviewBadge review={f.review} />
+            {full && f.id === bannerId && <span class="current">{r.current}</span>}
+          </p>
+          {full ? (
+            <>
+              <details open={f.id === bannerId}>
+                <summary>
+                  <h3 class="title">{f.title}</h3>
+                </summary>
+                <p class="summary">{f.summary}</p>
+              </details>
+              <ul class="sources" aria-label={r.sources}>
+                {f.sources.map((s) => (
+                  <li>
+                    <a href={s.url} rel="noopener noreferrer">
+                      {s.title}
+                    </a>
+                    {s.date && s.date !== f.date && <span class="muted"> · {date(s.date, L)}</span>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <a class="title" href={`/research/#${f.id}`}>
+              {f.title}
+            </a>
+          )}
+        </div>
+      </li>
+    ))
+  }
+</ol>
+
+<style>
+  .findings {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+  }
+  .findings > li {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .findings > li:first-child {
+    border-top: 1px solid var(--line);
+  }
+  .full > li {
+    padding: 18px 0;
+    scroll-margin-top: 16px;
+  }
+  .full > li:target {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+  .n {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+  }
+  .body {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  time {
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+    font-weight: 600;
+  }
+  .kind {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 0.6875rem;
+    font-weight: 650;
+  }
+  .bits {
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .current {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .title {
+    font-weight: 650;
+  }
+  h3.title {
+    display: inline;
+    font-size: 1.0625rem;
+  }
+  summary {
+    cursor: pointer;
+  }
+  summary::marker {
+    color: var(--muted);
+  }
+  .summary {
+    color: var(--text-2);
+    max-width: 75ch;
+    margin-top: 4px;
+  }
+  .sources {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.875rem;
+    display: grid;
+    gap: 2px;
+  }
+</style>

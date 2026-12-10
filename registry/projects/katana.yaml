@@ -1,0 +1,110 @@
+id: katana
+name: Katana
+category: rollup
+website: https://katana.network/
+description: >-
+  DeFi-focused L2 on Ethereum that combines the OP Stack, OP Succinct
+  validity proofs (SP1) and the Agglayer shared bridge. Stage 0 on ETHBEAT.
+verifiers:
+  - id: pessimistic-proof-verifier
+    name: SP1 PLONK verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      Katana's state transitions (OP Succinct proofs) and its accounting in
+      the Agglayer shared bridge are proven together in one nested SP1 proof,
+      the pessimistic proof. Its final step is a PLONK proof over BN254
+      (Aztec Ignition SRS), checked on Ethereum by the SP1Verifier through the
+      AgglayerGateway. A proof on 2026-12-09 (Ethereum block 26,593,586) went
+      through the SP1 PLONK v6.1.0 verifier.
+    impactRationale: >-
+      Only the trusted aggregator can submit pessimistic proofs, so an
+      attacker also needs its key. The trusted aggregator is shared by
+      Agglayer chains and set by the Polygon Admin Multisig (ETHBEAT). The
+      allowlist does not stop the aggregator itself, or anyone holding a
+      stolen aggregator key. ETHBEAT also notes that a Polygon multisig can
+      switch on an optimistic mode in which state is accepted without a
+      validity proof; that path needs no BN254 break.
+    loss:
+      summary: >-
+        Katana's share of the tokens bridged from Ethereum through the
+        Agglayer shared bridge.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: sole-gate
+    proofSystem: plonk (SP1)
+    trustedSetup: aztec-ignition
+    uses:
+      - succinct-sp1
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0xc3c6dDDAc8829b233Dc6536Ec024775a57b0AF2A"
+        label: SP1Verifier, SP1 Hypercube PLONK v6.1.0 (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x046Bb8bb98Db4ceCbB2929542686B74b516274b3"
+        label: AgglayerGateway, routes pessimistic proofs to the SP1 verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x5132A183E9F3CB7C848b0AAC5Ae0c4f0491B7aB2"
+        label: AgglayerManager, where the trusted aggregator submits pessimistic proofs (called by the 2026-12-09 proof)
+    mitigations:
+      - type: permissioned-prover
+        note: >-
+          Only the trusted aggregator can call
+          verifyPessimisticTrustedAggregator on the AgglayerManager. It does
+          not stop the aggregator, or a stolen aggregator key.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: pausable
+        note: >-
+          The Polygon Security Council can declare an emergency state that
+          pauses the shared bridge and the AgglayerManager (ETHBEAT). Whether
+          it can act before funds released by a forged proof are claimed was
+          not assessed.
+        independentOfCurve: true
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          The OP Succinct and bridge accounting proofs are SP1 proofs whose
+          core proof system is STARK-based, but only the final PLONK proof over
+          BN254 is checked on Ethereum, so the inner proof does not stop a
+          forged one.
+    precondition: An attacker also needs the trusted aggregator's key.
+    upgradeability: upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        Succinct plans to move SP1's on-chain wrapper from BN254 to BLS12-381
+        in an updated SP1 release (2026-12-08). Whether and when Katana's
+        verification keys and verifier route follow is not known; the proof
+        on 2026-12-09 still used the BN254 PLONK verifier. ETHBEAT notes a
+        3-day timelock for normal upgrades that the Polygon Security Council
+        can bypass in an emergency state.
+      updatedAt: 2026-12-09
+    exposure:
+      source: l2beat
+      key: katana
+      note: >-
+        ETHBEAT canonically bridged value: tokens bridged to Katana from
+        Ethereum through the Agglayer shared bridge, whose Ethereum escrow is
+        shared with other Agglayer chains; ETHBEAT counts Katana's share.
+        About $25.0M on 2026-12-09, mostly Vault Bridge tokens: vbUSDC
+        ($10.0M), vbWBTC ($6.5M), vbETH ($2.6M) and vbUSDT ($2.3M). Natively
+        minted tokens (about $9.7M, mostly KAT) and externally bridged tokens
+        are excluded.
+    evidence:
+      - title: ETHBEAT, Katana (state validation, permissions, upgrades)
+        url: https://ethbeat.org/layer2s/projects/katana
+      - title: ETHBEAT ZK catalog, SP1 Hypercube verifiers and trusted setups
+        url: https://ethbeat.org/zk-catalog/sp1hypercube
+      - title: Katana pessimistic proof on Ethereum (block 26,593,586) through the SP1 PLONK verifier
+        url: https://etherscan.io/tx/0x2a45620adf9f188001ec52c4234b38324b93573f84d22bcb9d36f26ecf0742c8
+        date: 2026-12-09
+      - title: Succinct statement on BN254
+        url: https://x.com/SuccinctLabs/status/2130311377717715258
+        date: 2026-12-08

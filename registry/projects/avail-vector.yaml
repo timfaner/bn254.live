@@ -1,0 +1,113 @@
+id: avail-vector
+name: Avail Vector
+category: bridge
+website: https://www.availproject.org
+description: >-
+  Light client on Ethereum that records Avail block headers and data root
+  commitments, proven with Succinct's SP1 zkVM (SP1 Vector, built to replace
+  VectorX in place). Contracts on Ethereum can check Avail data against the
+  stored commitments.
+verifiers:
+  - id: vector-light-client
+    name: SP1Vector light client
+    curve: bn254
+    usage: bridge-proof
+    impact: guarded
+    summary: >-
+      The SP1Vector contract on Ethereum stores Avail headers and data root
+      commitments after it checks an SP1 proof of the header range. The proof
+      is a PLONK proof over BN254 (Aztec Ignition SRS), checked through
+      Succinct's PLONK gateway; a commitHeaderRange call at block 26,593,308
+      reached the v6.1.0 PLONK verifier.
+    impactRationale: >-
+      A forged proof would let a submitter store false Avail headers and data
+      roots, and contracts that check data against them would accept the
+      result. The relayer check is on: at block 26,593,308 checkRelayer was
+      true and the submitting address was an approved relayer, so only
+      approved relayers can call commitHeaderRange and rotate. Approval does
+      not depend on BN254 and is checked before anything is stored, so the
+      verifier is guarded. It does not stop an approved relayer, anyone
+      holding a stolen relayer key, or the guardian, which sets the list, can
+      turn the check off, and can write commitments directly without a proof.
+    loss:
+      summary: >-
+        The integrity of Avail headers and data root commitments stored on
+        Ethereum, for contracts that rely on them.
+      kind: attestation
+      owner: downstream-apps
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: attestation
+    proofSystem: plonk
+    trustedSetup: aztec-ignition
+    uses:
+      - succinct-sp1
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x02993cdC11213985b9B13224f3aF289F03bf298d"
+        label: SP1Vector proxy (SP1 Vector deployments file)
+    mitigations:
+      - type: submitter-allowlist
+        label: Approved relayers
+        note: >-
+          While checkRelayer is on, only approved relayers can submit header
+          range and rotate proofs; it was on at block 26,593,308. This does
+          not stop an approved relayer or a stolen relayer key, and the
+          guardian can change the list or turn the check off.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: pausable
+        note: >-
+          The guardian can freeze the contract, which blocks new proofs.
+          Commitments can be used as soon as they are stored, so a freeze only
+          stops later updates.
+        independentOfCurve: true
+        actsBeforeLoss: false
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          SP1's core proof system is STARK-based, but only the final PLONK
+          proof over BN254 is checked on Ethereum, so the inner proof does not
+          stop a forged one.
+    precondition: >-
+      A forged proof also needs an approved relayer's key. The allowlist does
+      not stop the relayer operator, a stolen relayer key, or the guardian.
+    upgradeability: upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        Succinct plans to move SP1's PLONK and Groth16 wrappers to BLS12-381.
+        Whether and when this light client follows is not known; at block
+        26,593,308 it still used the v6.1.0 PLONK verifier over BN254. The
+        guardian can point the contract at a new verifier and program key.
+        Upgrades need the timelock role, which initialisation gives to the
+        guardian's address; whether that address enforces a delay, and any
+        emergency path, were not established.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        No figure is tracked. The light client holds no funds, and no value
+        relying on its commitments could be attributed to it (2026-12-09).
+    evidence:
+      - title: SP1 Vector deployments (Ethereum mainnet contract)
+        url: https://github.com/succinctlabs/sp1-vector/blob/d2c3bd57fc8ebb0d02e8f9cfd1f89794f1e0effb/query/app/utils/deployments.json
+      - title: SP1Vector contract (relayer check, freeze, guardian functions)
+        url: https://github.com/succinctlabs/sp1-vector/blob/d2c3bd57fc8ebb0d02e8f9cfd1f89794f1e0effb/contracts/src/SP1Vector.sol
+      - title: succinctx TimelockedUpgradeable (upgrades need the timelock role)
+        url: https://github.com/succinctlabs/succinctx/blob/main/contracts/src/upgrades/TimelockedUpgradeable.sol
+      - title: SP1Vector on Etherscan (checkRelayer, approvedRelayers, verifier)
+        url: https://etherscan.io/address/0x02993cdC11213985b9B13224f3aF289F03bf298d#readProxyContract
+      - title: Ethereum transaction, commitHeaderRange by an approved relayer (block 26,593,308)
+        url: https://etherscan.io/tx/0xe311e2491b55fc317013e27f0cb466ddaf569942ac7911912509598f2a9a4c63
+        date: 2026-12-09
+      - title: Call trace of that transaction (SP1 PLONK gateway to the v6.1.0 PLONK verifier)
+        url: https://eth.blockscout.com/api/v2/transactions/0xe311e2491b55fc317013e27f0cb466ddaf569942ac7911912509598f2a9a4c63/raw-trace
+      - title: SP1 Vector docs, components
+        url: https://succinctlabs.github.io/sp1-vector/components.html
+      - title: Succinct statement on BN254
+        url: https://x.com/SuccinctLabs/status/2130311377717715258
+        date: 2026-12-08

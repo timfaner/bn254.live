@@ -1,0 +1,103 @@
+---
+/**
+ * A numbered figure: title, the chart, and a caption that states the figures
+ * in words (the chart's text alternative). With an `id`, the title gets
+ * `<id>-title` for the enclosing section's aria-labelledby. An optional
+ * "action" slot (a link) sits at the end of the title row.
+ */
+import { getStrings } from '../i18n';
+
+interface Props {
+  n?: number;
+  title: string;
+  id?: string;
+  /** Plain-text caption lines. */
+  caption: (string | null | false | undefined)[];
+  /** Link to the methodology section explaining the chart. */
+  method?: string;
+  /** 2 when the figure is its section's heading (the overview), 4 inside an h3 section, else 3. */
+  level?: 2 | 3 | 4;
+}
+const { n, title, id, caption, method, level = 3 } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const lines = caption.filter((l): l is string => Boolean(l));
+const Heading = level === 2 ? 'h2' : level === 4 ? 'h4' : 'h3';
+---
+
+<figure class:list={['fig', { 'fig-section': level === 2 }]} id={id}>
+  <div class:list={['fig-head', { 'has-action': Astro.slots.has('action') }]}>
+    <Heading id={id ? `${id}-title` : undefined}>
+      {n !== undefined && <span class="fig-n">{t.chart.fig(n)}</span>}
+      {title}
+    </Heading>
+    {
+      Astro.slots.has('action') && (
+        <div class="fig-action">
+          <slot name="action" />
+        </div>
+      )
+    }
+  </div>
+  <slot />
+  <figcaption>
+    {lines.map((l) => <p>{l}</p>)}
+    {method && (
+      <p>
+        <a href={method}>{t.chart.methodology}</a>
+      </p>
+    )}
+  </figcaption>
+</figure>
+
+<style>
+  .fig {
+    margin: 0;
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .fig-head.has-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 20px;
+  }
+  .fig-action {
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+  .fig-head h2,
+  .fig-head h3,
+  .fig-head h4 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+  /* As a section heading: the size of a panel heading. */
+  .fig-section .fig-head h2 {
+    font-size: clamp(1.25rem, 2vw, 1.5rem);
+    font-weight: 760;
+    letter-spacing: -0.015em;
+  }
+  .fig-section .fig-head {
+    margin-bottom: 4px;
+  }
+  .fig-n {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  figcaption {
+    display: grid;
+    gap: 4px;
+    font-size: 0.8125rem;
+    color: var(--muted);
+    max-width: 90ch;
+  }
+</style>

@@ -1,0 +1,47 @@
+id: succinct-sp1
+name: Succinct SP1 (PLONK wrapper)
+kind: proof-system
+curve: bn254
+website: https://www.succinct.xyz
+description: >-
+  The PLONK route of Succinct's RISC-V zkVM SP1. Its core proof system is
+  STARK-based; on this route the final proof is a gnark PLONK proof over
+  BN254 (Aztec Ignition SRS) for cheap verification on Ethereum. The Groth16
+  route has its own trusted setup and is recorded separately as Succinct SP1
+  (Groth16 wrapper). ETHBEAT lists SP1 Hypercube, which covers both routes,
+  as securing about $14B across 22 projects, including Base, Mantle and
+  Taiko. SP1 itself holds no funds. If BN254 is
+  broken, anyone can forge SP1 proofs for any program, but the money at risk
+  sits with the projects that accept them. Those projects are counted under
+  their own verifiers (Base, Mantle and Taiko in this registry), so counting
+  SP1 too would double count. Projects that verify through the
+  SP1VerifierGateway depend on its
+  2/3 owner multisig, which can add and freeze verifier routes (ETHBEAT).
+summary: >-
+  SP1 proofs reach Ethereum as a gnark PLONK proof over BN254 (Aztec Ignition
+  SRS), checked by SP1Verifier contracts that rollups and apps call. The
+  Groth16 route is recorded as a separate component.
+proofSystem: plonk (wrapping STARK)
+trustedSetup: aztec-ignition
+uses: []
+contracts:
+  - chain: ethereum
+    address: "0xc3c6dDDAc8829b233Dc6536Ec024775a57b0AF2A"
+    label: SP1Verifier, SP1 Hypercube PLONK, used by Base, Mantle, Taiko and others (listed by ETHBEAT)
+upgradeability: unknown
+migration:
+  stage: plan-announced
+  target: bls12-381 wrapper (about 128-bit classical security); full post-quantum security in 2027
+  note: >-
+    Succinct is moving the Groth16/PLONK wrapper from BN254 to BLS12-381 and
+    the memory argument's elliptic-curve hash to a larger curve, in an
+    updated SP1 release, with complete post-quantum security planned for
+    2027. It recommends that teams add permissioned proof submission,
+    challenge windows or multi-proving meanwhile.
+  updatedAt: 2026-12-08
+evidence:
+  - title: ETHBEAT ZK catalog, SP1 Hypercube (verifiers, trusted setups, users)
+    url: https://ethbeat.org/zk-catalog/sp1hypercube
+  - title: Succinct statement on BN254
+    url: https://x.com/SuccinctLabs/status/2130311377717715258
+    date: 2026-12-08

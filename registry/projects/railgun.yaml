@@ -1,0 +1,74 @@
+id: railgun
+name: RAILGUN
+category: privacy
+website: https://railgun.org
+description: >-
+  Shielded pool for ERC-20 tokens with private transfers and DeFi
+  interactions, on Ethereum and other EVM chains. RAIL stakers govern the core
+  contract through a DAO.
+verifiers:
+  - id: pool-verifier
+    name: Shielded pool verifier
+    curve: bn254
+    usage: privacy-proof
+    impact: direct
+    summary: >-
+      The RAILGUN contract verifies Groth16 proofs over BN254 (54 circuits, 91
+      verification keys on-chain) before it spends shielded notes or releases
+      tokens on unshield.
+    impactRationale: >-
+      A valid proof is the only check on a spend or unshield. RAIL stakers can
+      upgrade the contract and its verification keys, but a DAO vote waits 7
+      days before it can execute (ETHBEAT). That is a recovery path after the
+      fact, not a check that a forged withdrawal must also pass.
+    loss:
+      summary: Tokens held in the RAILGUN contracts on Ethereum, Arbitrum, BNB Chain and Polygon.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: groth16
+    trustedSetup: railgun
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0xFA7093CDD9EE6932B4eb2c9e1cde7CE00B1FA4b9"
+        label: RAILGUN contract holding the verification keys (listed by ETHBEAT)
+    mitigations: []
+    nonDefences: []
+    upgradeability: timelocked-upgradeable
+    migration:
+      stage: acknowledged
+      note: >-
+        RAILGUN said that if a practical attack is verified it has an upgrade
+        path and that research to upgrade the cryptography already exists.
+        Contributor Kieran Mesquita said the v2 proving system can be switched to
+        an alternative scheme if a break becomes imminent, and that v3 is being
+        designed to adopt new proving systems. No target system or date has
+        been announced.
+      updatedAt: 2026-12-06
+    exposure:
+      source: defillama
+      key: railgun
+      note: >-
+        DefiLlama TVL of the RAILGUN contracts on Ethereum, Arbitrum, BNB Chain
+        and Polygon. RAIL staked in governance is reported separately as
+        staking and is not included.
+    evidence:
+      - title: ETHBEAT, RAILGUN (risks, governance, value locked)
+        url: https://ethbeat.org/privacy/projects/railgun
+      - title: ETHBEAT ZK catalog, RAILGUN verifiers and trusted setup
+        url: https://ethbeat.org/zk-catalog/railgun
+      - title: RAILGUN statement on BN254
+        url: https://x.com/RAILGUN_Project/status/2129601273343402406
+        date: 2026-12-06
+      - title: Kieran Mesquita (RAILGUN contributor) on the v2 upgrade path and v3
+        url: https://x.com/mesquka/status/2129612426304004230
+        date: 2026-12-06
+      - title: Ethereum Foundation, BN254 security warning
+        url: https://blog.ethereum.org/2026/12/06/bn254-security-warning
+        date: 2026-12-06

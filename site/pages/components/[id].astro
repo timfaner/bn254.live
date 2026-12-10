@@ -1,0 +1,379 @@
+---
+/**
+ * One shared component (registry/components): what it is, who uses it
+ * (each verifier with its impact and value) and their combined value, what
+ * it is built on (trusted setup, other components), its migration, contracts
+ * and evidence. A component has no impact and no value of its own. Setup
+ * kind, key form and ceremony details are not shown. Registry text is
+ * rendered as text, never as HTML. /projects/<id> redirects here for ids
+ * that used to be projects (astro.config.mjs).
+ */
+import type { GetStaticPaths } from 'astro';
+import Base from '../../layouts/Base.astro';
+import Banner from '../../components/Banner.astro';
+import ImpactMark from '../../components/ImpactMark.astro';
+import ProjectIcon from '../../components/ProjectIcon.astro';
+import MigrationSteps from '../../components/MigrationSteps.astro';
+import UsdValue from '../../components/UsdValue.astro';
+import type { VerifierRow } from '@lib/aggregate';
+import { getData } from '../../utils/data';
+import { explorerUrl } from '../../config';
+import { getStrings } from '../../i18n';
+import { date, shortAddress, usdCompact, usdFull } from '../../utils/format';
+import { chainName, proofSystemName, setupName } from '../../utils/names';
+
+export const getStaticPaths = (() => {
+  const { dashboard } = getData();
+  return dashboard.components.map((s) => ({ params: { id: s.component.id } }));
+}) satisfies GetStaticPaths;
+
+const { id } = Astro.params;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const p = t.component;
+const data = getData();
+const summary = data.dashboard.components.find((s) => s.component.id === id)!;
+const c = summary.component;
+const direct = new Set(summary.directUsers.map((r) => r.key));
+/** A component nobody in the registry builds on yet shows no value at all, only that plain fact. */
+const used = summary.users.length > 0;
+const targets: Record<string, string> = t.targets;
+const target = c.migration.target ? (targets[c.migration.target] ?? c.migration.target) : null;
+
+/** For a user reached through something else: the components and verifiers it is built on directly. */
+const through = (r: VerifierRow): string | null => {
+  if (direct.has(r.key)) return null;
+  const link = data.links.get(r.key);
+  const names = [
+    ...(link?.components ?? []).map((x) => x.name),
+    ...(link?.parents ?? []).map((x) => `${x.project.name} · ${x.verifier.name}`),
+  ];
+  return names.length > 0 ? p.through(new Intl.ListFormat(L, { type: 'conjunction' }).format(names)) : null;
+};
+---
+
+<Base title={`${c.name} · ${t.site.titleSuffix}`} description={p.metaDescription(c.name)}>
+  <Banner slot="banner" finding={data.banner} exposedLink={false} />
+  <div class="wrap">
+    <nav class="crumbs" aria-label={t.project.breadcrumbLabel}>
+      <a href="/components/">{p.breadcrumb}</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{c.name}</span>
+    </nav>
+
+    <header class="head">
+      <ProjectIcon id={c.id} name={c.name} size={56} />
+      <div class="title">
+        <h1>{c.name}</h1>
+        <p class="meta">
+          <span>{t.componentKinds[c.kind]}</span>
+          {used && <span>{t.project.verifiers(summary.users.length)}</span>}
+          {
+            c.website && (
+              <a href={c.website} rel="noopener noreferrer">
+                {p.website}
+              </a>
+            )
+          }
+        </p>
+      </div>
+      {
+        used && (
+          <div class="total">
+            <span class="kicker">{p.value}</span>
+            <span class="num value" title={summary.total.usd !== null ? usdFull(summary.total.usd, L) : undefined}>
+              {usdCompact(summary.total.usd, L)}
+            </span>
+          </div>
+        )
+      }
+    </header>
+    {used && <p class="desc small muted">{p.valueNote}</p>}
+    {c.description && <p class="desc">{c.description}</p>}
+
+    <section class="block" aria-labelledby="users-h">
+      <h2 id="users-h">{p.users}</h2>
+      {
+        !used ? (
+          <p class="muted">{p.usersNone}</p>
+        ) : (
+          <ul class="users">
+            {summary.users.map((r) => (
+              <li>
+                <span class="who">
+                  <ProjectIcon id={r.project.id} name={r.project.name} size={20} />
+                  <a href={`/projects/${r.project.id}/#${r.verifier.id}`}>{r.project.name}</a>
+                  <span class="muted">{r.verifier.name}</span>
+                  {through(r) && <span class="small muted">{through(r)}</span>}
+                </span>
+                <ImpactMark impact={r.impact} />
+                <span class="usd">
+                  <UsdValue row={r} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+
+    <div class="cols">
+      <dl>
+        <div>
+          <dt>{p.what}</dt>
+          <dd>{c.summary}</dd>
+        </div>
+        {
+          c.proofSystem && (
+            <div>
+              <dt>{p.proofSystem}</dt>
+              <dd>{proofSystemName(c.proofSystem, t)}</dd>
+            </div>
+          )
+        }
+        <div>
+          <dt>{p.builtOn}</dt>
+          <dd>
+            {c.trustedSetup || summary.builtOn.length > 0 ? (
+              <ul class="plain">
+                {c.trustedSetup && (
+                  <li>
+                    <span class="small muted">{p.trustedSetup}:</span>{' '}
+                    <a href={`/components/#setup-${c.trustedSetup}`}>{setupName(c.trustedSetup)}</a>
+                  </li>
+                )}
+                {summary.builtOn.map((x) => (
+                  <li>
+                    <span class="small muted">{t.componentKinds[x.kind]}:</span>{' '}
+                    <a href={`/components/${x.id}/`}>{x.name}</a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span class="muted">{t.table.none}</span>
+            )}
+          </dd>
+        </div>
+        {
+          summary.usedByComponents.length > 0 && (
+            <div>
+              <dt>{p.usedBy}</dt>
+              <dd>
+                <ul class="plain">
+                  {summary.usedByComponents.map((x) => (
+                    <li>
+                      <a href={`/components/${x.id}/`}>{x.name}</a>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )
+        }
+        <div>
+          <dt>{p.upgradeability}</dt>
+          <dd>{t.upgradeability[c.upgradeability]}</dd>
+        </div>
+      </dl>
+
+      <dl>
+        <div>
+          <dt>{p.migration}</dt>
+          <dd>
+            <MigrationSteps stage={c.migration.stage} />
+            {target && <span class="small">{`${p.target}: ${target}`}</span>}
+            {c.migration.note && <span class="small">{c.migration.note}</span>}
+            <span class="small muted">{`${p.updated} ${date(c.migration.updatedAt, L)}`}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>{p.contracts}</dt>
+          <dd>
+            {
+              c.contracts.length > 0 ? (
+                <ul class="plain contracts">
+                  {c.contracts.map((k) => {
+                    const url = explorerUrl(k.chain, k.address);
+                    return (
+                      <li>
+                        <span class="chain">{chainName(k.chain, t)}</span>
+                        {url ? (
+                          <a href={url} rel="noopener noreferrer" title={k.address}>
+                            <code>{shortAddress(k.address)}</code>
+                          </a>
+                        ) : (
+                          <code title={k.address}>{shortAddress(k.address)}</code>
+                        )}
+                        {k.label && <span class="muted"> {k.label}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <span class="muted">{p.noContracts}</span>
+              )
+            }
+          </dd>
+        </div>
+        <div>
+          <dt>{p.evidence}</dt>
+          <dd>
+            <ul class="plain">
+              {
+                c.evidence.map((e) => (
+                  <li>
+                    <a href={e.url} rel="noopener noreferrer">
+                      {e.title}
+                    </a>
+                    {e.date && <span class="muted"> · {date(e.date, L)}</span>}
+                  </li>
+                ))
+              }
+            </ul>
+          </dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .crumbs {
+    display: flex;
+    gap: 8px;
+    padding-top: 24px;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px 20px;
+    padding-top: 16px;
+  }
+  h1 {
+    font-size: clamp(2rem, 4.5vw, 2.75rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  h2 {
+    font-size: 1.25rem;
+    margin-bottom: 10px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    margin-top: 4px;
+    color: var(--text-2);
+    font-size: 0.9375rem;
+  }
+  .total {
+    display: grid;
+    justify-items: end;
+  }
+  .total .value {
+    font-size: 2rem;
+    font-weight: 780;
+    letter-spacing: -0.02em;
+  }
+  .desc {
+    margin-top: 16px;
+    max-width: 75ch;
+    color: var(--text-2);
+  }
+  .block {
+    margin-top: 32px;
+  }
+  .users {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--line);
+  }
+  .users li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14rem 10rem;
+    align-items: center;
+    gap: 6px 20px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+  }
+  .who a {
+    font-weight: 700;
+  }
+  .usd {
+    justify-self: end;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 40px;
+    padding: 28px 0 40px;
+  }
+  dl {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    margin: 0;
+  }
+  dt {
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  dd {
+    margin: 0;
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+    font-size: 0.9375rem;
+  }
+  .small {
+    font-size: 0.8125rem;
+  }
+  .plain {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .contracts li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+  .chain {
+    font-size: 0.75rem;
+    color: var(--muted);
+    min-width: 4.5rem;
+  }
+  @media (max-width: 800px) {
+    .cols,
+    .users li {
+      grid-template-columns: 1fr;
+    }
+    .usd {
+      justify-self: start;
+    }
+    .head {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .total {
+      grid-column: 1 / -1;
+      justify-items: start;
+    }
+  }
+</style>

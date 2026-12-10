@@ -1,0 +1,39 @@
+id: openvm
+name: OpenVM
+kind: proof-system
+curve: bn254
+website: https://openvm.dev
+description: >-
+  Modular zkVM built by Axiom. Its STARK proofs (Plonky3 over Baby Bear) are
+  wrapped in a Halo2 KZG proof over BN254 for verification on Ethereum.
+  ETHBEAT lists Scroll as its only tracked on-chain user. OpenVM itself holds
+  no funds. If BN254 is broken, anyone can forge OpenVM proofs, but the money
+  at risk sits with the projects that accept them, which are counted under
+  their own verifiers (Scroll in this registry).
+summary: >-
+  OpenVM proofs reach Ethereum as a Halo2 proof with KZG commitments over
+  BN254, using an SRS built from the first 71 Perpetual Powers of Tau
+  contributions, checked by the verifiers Scroll routes through.
+proofSystem: halo2-kzg
+trustedSetup: halo2-kzg-ppot
+uses: []
+contracts:
+  - chain: ethereum
+    address: "0x0d2A59fd7060460F07c30C2817b4E79576da01C6"
+    label: PlonkVerifierOpenVMv2, used by Scroll (listed by ETHBEAT)
+  - chain: ethereum
+    address: "0x39854DF30b3482Ef546F68B8981Fae5A2C426eA4"
+    label: OpenVM verifier PostEuclid-2, used by Scroll (listed by ETHBEAT)
+  - chain: ethereum
+    address: "0x749fC77A1a131632a8b88e8703E489557660C75e"
+    label: OpenVM verifier Galileo, used by Scroll (listed by ETHBEAT)
+upgradeability: unknown
+migration:
+  stage: no-response
+  note: >-
+    No public statement from OpenVM or Axiom on BN254 was found as of
+    2026-12-09.
+  updatedAt: 2026-12-09
+evidence:
+  - title: ETHBEAT ZK catalog, OpenVM prover (final wrap, trusted setup, verifiers)
+    url: https://ethbeat.org/zk-catalog/openvmprover

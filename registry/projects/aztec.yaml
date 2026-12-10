@@ -1,0 +1,145 @@
+id: aztec
+name: Aztec Network and zk.money
+category: rollup
+website: https://aztec.network/
+description: >-
+  Aztec Network is a privacy-focused ZK rollup on Ethereum (v6 canonical since
+  2026-10-26, Stage 2 on ETHBEAT, immutable contracts, permissionless
+  proving). zk.money, built by Aztec Labs, is the main application holding
+  funds: its Ethereum portals back private balances on Aztec.
+verifiers:
+  - id: zk-money-portals
+    name: zk.money portal verifier
+    curve: bn254
+    usage: privacy-proof
+    impact: guarded
+    summary: >-
+      The zk.money portals on Ethereum release funds when Aztec proves the
+      withdrawal message, an UltraHonk proof over BN254 KZG, and an enclave
+      co-signs it.
+    impactRationale: >-
+      ETHBEAT and Aztec Labs both state that the portal pays out only with the
+      Aztec proof and a signature from a registered AWS Nitro enclave running
+      the approved image, which checks that the transaction balances and signs
+      with secp256k1. A forged BN254 proof therefore also needs a compromised
+      enclave or AWS Nitro.
+    loss:
+      summary: Tokens (DAI, sUSDS, steakUSDC) held by zk.money's Ethereum portals.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: unknown
+    status: live
+    proofRole: all-of
+    proofSystem: ultrahonk
+    trustedSetup: aztec-ignition
+    uses: []
+    dependsOn:
+      - aztec/rollup-verifier
+    contracts:
+      - chain: ethereum
+        address: "0x880F3C8356A930522896A7c539157D4c87F95377"
+        label: zk.money circuit verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xa460C3130D1701a94f76d1122362C0D127f1C6A3"
+        label: zk.money circuit verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xF15780eB45c49a7cB4FB0BF178D3DaF0F1D68c8a"
+        label: zk.money circuit verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xE80d96eB67c620b0708E1949fd2a79fdACa553aE"
+        label: zk.money circuit verifier (listed by ETHBEAT)
+    mitigations:
+      - type: co-signature
+        label: TEE co-signature
+        note: >-
+          TEE co-signature (Oxide). Each withdrawal also needs a secp256k1
+          signature from a registered AWS Nitro enclave that checks inputs and
+          outputs balance.
+        independentOfCurve: true
+        actsBeforeLoss: true
+    nonDefences: []
+    precondition: A forged BN254 proof also needs a compromised enclave or AWS Nitro.
+    upgradeability: immutable
+    migration:
+      stage: acknowledged
+      note: >-
+        Aztec Labs said zk.money funds were already protected by Oxide and
+        open-sourced it on the day of the advisory. No change to the BN254
+        proof system itself has been announced.
+      updatedAt: 2026-12-06
+    exposure:
+      source: defillama
+      key: zk.money
+      note: >-
+        Tokens (DAI, sUSDS, steakUSDC) held by zk.money's Ethereum portals,
+        per DefiLlama's methodology.
+    evidence:
+      - title: ETHBEAT, zk.money (risks, portals, enclave)
+        url: https://ethbeat.org/privacy/projects/zkmoneyv6
+      - title: ETHBEAT ZK catalog, Barretenberg verifiers
+        url: https://ethbeat.org/zk-catalog/barretenberg
+      - title: Aztec Labs, Oxide, a security protocol for onchain privacy
+        url: https://aztec-labs.com/blog/oxide.html
+        date: 2026-12-06
+      - title: Aztec Labs statement on BN254 (thread)
+        url: https://x.com/AztecLabs_/status/2129661069895336125
+        date: 2026-12-06
+
+  - id: rollup-verifier
+    name: Aztec v6 rollup verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: direct
+    summary: >-
+      Each Aztec v6 epoch root proof (UltraHonk over BN254 KZG) is checked by
+      the HonkVerifier on Ethereum before checkpoints finalise and outbox roots
+      are written.
+    impactRationale: >-
+      ETHBEAT reports that the rollup, verifier, inbox and outbox are immutable
+      and that anyone can submit epoch proofs, so no prover whitelist, delay or
+      second proof sits in front of a forged proof. A forged proof can write any
+      L2-to-L1 message, which any portal trusting the outbox alone will honour.
+      The zk.money portals add an enclave check and are tracked separately.
+    loss:
+      summary: >-
+        Funds in any portal that trusts the Aztec v6 outbox alone, since a
+        forged proof can write any L2-to-L1 message.
+      kind: downstream-funds
+      owner: downstream-apps
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: ultrahonk
+    trustedSetup: aztec-ignition
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x09ae3B0362bCce6E447ce4130c4963630b5a67db"
+        label: HonkVerifier, Aztec v6 (listed by ETHBEAT)
+    mitigations: []
+    nonDefences: []
+    upgradeability: immutable
+    migration:
+      stage: no-response
+      note: >-
+        Aztec's statements after the advisory cover Oxide and zk.money, not the
+        rollup's own proof system. As the contracts are immutable, a change
+        would mean a new rollup version registered through governance.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        ETHBEAT puts Aztec v6 TVS at about $112K, almost all of it stablecoins
+        in the zk.money portals, which are counted under the zk.money portal
+        verifier. Not
+        tracked here to avoid double counting.
+    evidence:
+      - title: ETHBEAT, Aztec Network v6 (state validation, upgrades, TVS)
+        url: https://ethbeat.org/layer2s/projects/aztecnetworkv6
+      - title: ETHBEAT ZK catalog, Barretenberg (UltraHonk, Aztec Ignition)
+        url: https://ethbeat.org/zk-catalog/barretenberg

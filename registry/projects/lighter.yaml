@@ -1,0 +1,86 @@
+id: lighter
+name: Lighter
+category: dex
+website: https://lighter.xyz
+description: >-
+  Perpetuals and spot exchange run as an application-specific ZK rollup on
+  Ethereum (Stage 0 on ETHBEAT). A separate instance on Robinhood Chain is not
+  covered here.
+verifiers:
+  - id: rollup-verifier
+    name: Rollup verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      Lighter proves its exchange state transitions with Plonky2 circuits,
+      wrapped in a gnark PLONK proof over BN254 (Aztec Ignition SRS) that the
+      ZkLighterVerifier on Ethereum checks. Desert-mode exits use a separate
+      DesertVerifier built the same way.
+    impactRationale: >-
+      Only validators added by the network governor can submit batches, so a
+      forged proof also needs a validator key; Pause and Emergency Guardians
+      can halt batches and withdrawals for 24 or 72 hours. The caveat: if
+      forced transactions go unprocessed for 14 days the system enters desert
+      mode, where anyone can withdraw with an exit proof checked by the BN254
+      DesertVerifier, and a pause does not block it.
+    loss:
+      summary: Tokens deposited into the Lighter rollup contract on Ethereum.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: sole-gate
+    proofSystem: plonk
+    trustedSetup: aztec-ignition
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x701bD48e94d17f64B6C50d6aF12635be9FaB8B1B"
+        label: ZkLighterVerifier (listed in the ETHBEAT ZK catalog)
+      - chain: ethereum
+        address: "0xEC6B495B02F506FD3027E9235465f3d163C06FDc"
+        label: DesertVerifier (listed in the ETHBEAT ZK catalog)
+    mitigations:
+      - type: permissioned-prover
+        note: Only validators added by the network governor can submit batches.
+        independentOfCurve: true
+      - type: pausable
+        note: >-
+          The Pause Guardian and the Emergency Guardian can halt batch
+          processing and withdrawals for up to 24 and 72 hours. Pauses do not
+          block desert mode.
+    nonDefences: []
+    precondition: >-
+      A forged proof also needs a validator key, except in desert mode, where
+      anyone can withdraw with an exit proof checked by the BN254
+      DesertVerifier.
+    upgradeability: upgradeable
+    migration:
+      stage: plan-announced
+      target: verify the hash-based proof directly on Ethereum, retiring the BN254 wrapper
+      note: >-
+        Announced in Lighter's roadmap on 2026-12-03, three days before the EF
+        advisory, with no date. No post-advisory statement found as of
+        2026-12-09. Regular upgrades wait 21 days, but the security council can
+        cut the delay to zero, which ETHBEAT treats as no delay.
+      updatedAt: 2026-12-03
+    exposure:
+      source: l2beat
+      key: lighter
+      note: >-
+        ETHBEAT canonically bridged value: tokens deposited into the Lighter
+        rollup contract on Ethereum. About $725M on 2026-12-09: about $457M USDC
+        and about $237M of LIT, Lighter's own token. Only the Ethereum escrow is
+        counted; DefiLlama also counted an Arbitrum deposit contract.
+    evidence:
+      - title: ETHBEAT, Lighter (state validation, permissions, desert mode)
+        url: https://ethbeat.org/layer2s/projects/lighter
+      - title: ETHBEAT ZK catalog, Lighter prover verifiers
+        url: https://ethbeat.org/zk-catalog/lighterprover
+      - title: Lighter roadmap (X article)
+        url: https://x.com/Lighter_xyz/status/2128639083140583875
+        date: 2026-12-03

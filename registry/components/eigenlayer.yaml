@@ -1,0 +1,40 @@
+id: eigenlayer
+name: EigenLayer (AVS middleware)
+kind: signing-keys
+curve: bn254
+description: >-
+  Restaking protocol by Eigen Labs (EigenCloud). Actively validated services
+  (AVSs) such as EigenDA use its middleware contracts to register operators
+  and check their aggregate BLS signatures on Ethereum. What a forged
+  attestation gains depends on the AVS that consumes it. Restaked TVL
+  (DefiLlama eigencloud) is not what a forged BLS attestation releases, so no
+  number is tracked: exposure sits with the AVSs and the rollups that rely on
+  them.
+summary: >-
+  Operators register BN254 BLS public keys in the BLSApkRegistry, and an AVS
+  accepts a quorum's attestation when BLSSignatureChecker verifies the
+  aggregate signature against those keys. EigenDA uses this to confirm data
+  availability.
+proofSystem: bls-aggregate
+uses: []
+contracts: []
+upgradeability: unknown
+migration:
+  stage: no-response
+  note: >-
+    No statement about the BN254 BLS keys used by EigenLayer middleware was
+    found as of 2026-12-09. Eigen Labs' posts since the advisory are about
+    its Yukon platform, where it says contributors lowered the estimated
+    cost of attacking BN254 from just under 2^89 to below 2^76 before the
+    advisory. The middleware docs list BLSSignatureChecker behind a
+    transparent proxy; who can upgrade it and with what delay was not
+    established.
+  updatedAt: 2026-12-09
+evidence:
+  - title: eigenlayer-middleware docs, BLSSignatureChecker
+    url: https://github.com/Layr-Labs/eigenlayer-middleware/blob/dev/docs/BLSSignatureChecker.md
+  - title: eigenlayer-middleware repository (deployments, BN254 table calculator)
+    url: https://github.com/Layr-Labs/eigenlayer-middleware
+  - title: Eigen Labs on Yukon's BN254 cost estimates
+    url: https://x.com/eigenlabs/status/2130057284034118134
+    date: 2026-12-07

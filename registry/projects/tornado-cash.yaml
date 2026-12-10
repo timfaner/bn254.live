@@ -1,0 +1,152 @@
+id: tornado-cash
+name: Tornado Cash
+category: privacy
+website: https://app.ens.domains/tornadocash.eth?tab=records
+description: >-
+  Non-custodial mixer with fixed-denomination pools on Ethereum and other EVM
+  chains. TORN governance cannot change the pools; it controls only the
+  router's pool registry, the relayer registry and the app published on
+  tornadocash.eth. Tornado Cash Nova, a separate shielded pool for bridged
+  WETH on Gnosis Chain, is recorded as a second verifier; TORN governance
+  can upgrade Nova, unlike the fixed-denomination pools.
+verifiers:
+  - id: pool-verifier
+    name: Pool verifier
+    curve: bn254
+    usage: privacy-proof
+    impact: direct
+    summary: >-
+      Each pool pays out a deposit to whoever presents a valid Groth16
+      withdrawal proof, verified on-chain over BN254.
+    impactRationale: >-
+      The withdrawal proof is the only check before a pool pays out. ETHBEAT
+      reports that TORN governance cannot change the pools, so no pause, prover
+      whitelist, withdrawal delay or second proof stands between a forged proof
+      and the funds.
+    loss:
+      summary: Deposits held in the Tornado Cash pools on every chain DefiLlama tracks.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: groth16
+    trustedSetup: tornado-cash
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0xce172ce1F20EC0B3728c9965470eaf994A03557A"
+        label: Tornado Cash verifier v2.1 (listed by ETHBEAT)
+    mitigations: []
+    nonDefences: []
+    upgradeability: immutable
+    migration:
+      stage: no-response
+      note: >-
+        The pools cannot swap their verifier, so the only remedy is for users to
+        withdraw. No statement from the Tornado Cash DAO or developers was found.
+        The EF advisory names Tornado Cash among affected applications, and
+        ETHBEAT counts $63.85M of net outflows from Tornado Cash since the
+        advisory (as of 2026-12-09 09:00 UTC).
+      updatedAt: 2026-12-09
+    exposure:
+      source: defillama
+      key: tornado-cash
+      note: >-
+        DefiLlama TVL of the Tornado Cash pools on every chain it tracks
+        (Ethereum, BNB Chain, Polygon, Optimism, Arbitrum, Avalanche, Gnosis,
+        Ethereum Classic). DefiLlama publishes no methodology for this listing.
+    evidence:
+      - title: ETHBEAT, Tornado Cash (risks, governance, value locked)
+        url: https://ethbeat.org/privacy/projects/tornado-cash
+      - title: ETHBEAT ZK catalog, Tornado Cash verifier and trusted setup
+        url: https://ethbeat.org/zk-catalog/tornado-cash
+      - title: tornado-core repository (circuits and verifier)
+        url: https://github.com/tornadocash/tornado-core
+      - title: Ethereum Foundation, BN254 security warning
+        url: https://blog.ethereum.org/2026/12/06/bn254-security-warning
+        date: 2026-12-06
+      - title: ETHBEAT, net flows of BN254 privacy pools since the advisory
+        url: https://ethbeat.org/privacy/bn254-flows
+        date: 2026-12-09
+
+  - id: nova-pool-verifier
+    name: Nova pool verifier
+    curve: bn254
+    usage: privacy-proof
+    impact: direct
+    summary: >-
+      The Tornado Cash Nova pool on Gnosis Chain holds bridged WETH. Every
+      deposit, shielded transfer and withdrawal goes through transact, which
+      needs a Groth16 proof over BN254 checked by a 2-input or a 16-input
+      verifier. A withdrawal on 2026-12-07 (Gnosis block 49,659,632) went
+      through the 2-input verifier and the BN254 precompiles.
+    impactRationale: >-
+      Anyone can call transact, and the proof is the only check that the
+      caller owns the notes being spent. The pool has no pause and no
+      withdrawal delay; its multisig can only set the deposit limit and rescue
+      tokens other than the pool's. TORN governance can upgrade the pool, but
+      only through a governance proposal after someone notices an attack.
+    loss:
+      summary: Bridged WETH held by the Tornado Cash Nova pool on Gnosis Chain.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: groth16
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: gnosis
+        address: "0xDF3A408c53E5078af6e8fb2A85088D46Ee09A61b"
+        label: Nova Verifier2, 2 inputs (official contract list)
+      - chain: gnosis
+        address: "0x743494b60097A2230018079c02fe21a7B687EAA5"
+        label: Nova Verifier16, 16 inputs (official contract list)
+      - chain: gnosis
+        address: "0xD692Fd2D0b2Fbd2e52CFa5B5b9424bC981C30696"
+        label: Nova pool, an upgradeable proxy (official contract list)
+    mitigations: []
+    nonDefences: []
+    upgradeability: upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        The pool's proxy admin is the Tornado Cash governance contract on
+        Ethereum, which acts on Gnosis through the AMB bridge, so a governance
+        proposal could replace the verifiers. No plan or statement about Nova
+        was found, and the sources checked do not establish a stage. The
+        trusted setup behind Nova's verifying keys, and whether it is shared
+        with the fixed-denomination pools, is not known.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        Not tracked. On Gnosis, the DefiLlama Tornado Cash figure counted
+        under the pool verifier covers only the fixed-denomination xDAI pools
+        (46,800 XDAI on 2026-12-09), not Nova, and no other tracked source
+        covers it. The Nova pool held 450.74 bridged WETH at Gnosis block
+        49,705,612 (2026-12-09).
+    evidence:
+      - title: Tornado Cash community docs, smart contract list (Nova pool and verifiers)
+        url: https://github.com/tornadocash-community/docs/blob/en/general/tornado-cash-smart-contracts.md
+      - title: tornado-nova repository, TornadoPool (transact, multisig powers)
+        url: https://github.com/tornadocash/tornado-nova/blob/master/contracts/TornadoPool.sol
+      - title: tornado-nova repository, CrossChainUpgradeableProxy (admin acts through the AMB bridge)
+        url: https://github.com/tornadocash/tornado-nova/blob/master/contracts/CrossChainUpgradeableProxy.sol
+      - title: Nova pool proxy on Gnosis (admin is the Tornado Cash governance address)
+        url: https://gnosisscan.io/address/0xD692Fd2D0b2Fbd2e52CFa5B5b9424bC981C30696
+      - title: Nova withdrawal on Gnosis (block 49,659,632) through the 2-input verifier
+        url: https://gnosisscan.io/tx/0x6adb141cc49ea8ca6a9ab6735c14828727d6b75984e97bea010e38589c4f743d
+        date: 2026-12-07
+      - title: Bridged WETH on Gnosis held by the Nova pool
+        url: https://gnosisscan.io/token/0x6a023ccd1ff6f2045c3309768ead9e68f978f6e1?a=0xD692Fd2D0b2Fbd2e52CFa5B5b9424bC981C30696
+        date: 2026-12-09
+      - title: DefiLlama, Tornado Cash (TVL by chain and token)
+        url: https://defillama.com/protocol/tornado-cash

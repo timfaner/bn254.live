@@ -1,0 +1,80 @@
+id: drand-evmnet
+name: drand evmnet
+category: randomness
+website: https://drand.love
+description: >-
+  drand is a distributed randomness beacon. evmnet is a drand network that
+  signs a new round every 3 seconds with threshold BLS over BN254, so that
+  EVM contracts can check its rounds with Ethereum's precompiles. drand's
+  default network and quicknet use BLS12-381 and are not covered here.
+verifiers:
+  - id: beacon
+    name: evmnet beacon
+    curve: bn254
+    usage: bls-signature
+    impact: direct
+    summary: >-
+      The drand nodes jointly produce one threshold BLS signature over BN254
+      per round (unchained scheme: signatures on G1, group key on G2), and the
+      round's randomness is a hash of that signature. Consumers check each
+      round against the network's single group public key.
+    impactRationale: >-
+      A round's signature is unique for the group key and round number, so a
+      break does not let an attacker choose the randomness. Recovering the
+      group key does let them compute every future round in advance. Several
+      nodes do not help: the check is against one group public key. A
+      consumer that verifies the signature again runs the same BN254 check.
+      Which applications mix in an independent source of entropy was not
+      checked.
+    loss:
+      summary: >-
+        The unpredictability of future evmnet rounds, for applications that
+        draw randomness from it.
+      kind: randomness
+      owner: downstream-apps
+    location: offchain-software
+    checks: signature
+    submitter: operator
+    status: live
+    proofRole: attestation
+    proofSystem: bls-threshold
+    uses: []
+    dependsOn: []
+    contracts: []
+    mitigations: []
+    nonDefences:
+      - type: threshold-signers
+        note: >-
+          The group key is shared among the drand nodes by distributed key
+          generation, and a threshold of them sign each round, but every round
+          is checked against one group public key, so recovering that key is
+          enough.
+      - type: offchain-recheck
+        note: >-
+          Clients can verify each round themselves, but that repeats the same
+          BN254 signature check.
+    precondition: >-
+      Predicting future rounds needs only the group key. Only the drand nodes
+      produce rounds; anyone can relay them.
+    upgradeability: unknown
+    migration:
+      stage: unknown
+      note: >-
+        The sources checked give no upgrade control, delay, emergency
+        replacement or migration stage for this beacon.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        No figure is tracked. The beacon holds no funds, and the value of
+        applications that use evmnet is not known (2026-12-09).
+    evidence:
+      - title: drand docs, networks (evmnet on BN254, compatible with EVM precompiles)
+        url: https://docs.drand.love/developer/
+      - title: evmnet chain info (scheme bls-bn254-unchained-on-g1, 3-second period)
+        url: https://api.drand.sh/04f1e9062b8a81f848fded9c12306733282b2727ecced50032187751166ec8c3/info
+      - title: evmnet round 23,102,873
+        url: https://api.drand.sh/04f1e9062b8a81f848fded9c12306733282b2727ecced50032187751166ec8c3/public/23102873
+        date: 2026-12-09
+      - title: drand specification (distributed key generation, threshold signing, randomness from the signature)
+        url: https://docs.drand.love/docs/specification/

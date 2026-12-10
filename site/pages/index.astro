@@ -1,0 +1,241 @@
+---
+/**
+ * Overview, in reading order: the total; does this concern you (project
+ * search); Fig. 1, how close a break is (the latest reviewed estimate and
+ * the lowest claim since, then the estimates of the last weeks); Fig. 2,
+ * what BN254 is used for (verifiers by default, or value); Fig. 3, where the
+ * value sits, titled with the directly affected part (grouped by impact, or
+ * by use); Fig. 4, the total over time; migration progress. Each question is
+ * answered once; detail lives on the other pages.
+ */
+import Base from '../layouts/Base.astro';
+import Banner from '../components/Banner.astro';
+import Headline from '../components/Headline.astro';
+import FindProject from '../components/FindProject.astro';
+import Figure from '../components/Figure.astro';
+import AreaChart from '../components/charts/AreaChart.astro';
+import RecentEstimates from '../components/charts/RecentEstimates.astro';
+import Treemap from '../components/charts/Treemap.astro';
+import UsageRing from '../components/charts/UsageRing.astro';
+import MigrationSummary from '../components/MigrationSummary.astro';
+import { COUNTED_IMPACTS, USAGES, changeSince } from '@lib/aggregate';
+import { estimateWindow } from '@lib/findings';
+import { addDays } from '../charts/scale';
+import { getData, notesFor } from '../utils/data';
+import { chartMarkers } from '../utils/markers';
+import { getStrings } from '../i18n';
+import { SITE } from '../config';
+import { date, dayShort, percent, percentSigned, usdCompact, usdFull, usdSigned } from '../utils/format';
+
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const o = t.overview;
+const data = getData();
+const { dashboard: d, findings, banner, points, estimates, today } = data;
+const headline = d.headline.usd !== null ? usdCompact(d.headline.usd, L) : null;
+
+// Fig. 1: the estimates of the last weeks, up to the latest day with data or an entry.
+const weeks = SITE.estimateWeeks;
+const recent = estimateWindow(findings, SITE.curve, addDays(today, -7 * weeks + 1), today);
+const hasEstimates =
+  estimates.reviewed !== null || estimates.claimed !== null || recent.carried !== null || recent.claims.length > 0;
+const hasLine = recent.carried !== null || recent.reviewed.length > 0;
+const estimateCaption = [
+  o.estimateChart.caption(weeks, date(recent.from, L), date(recent.to, L)),
+  hasLine
+    ? o.estimateChart.captionLine(recent.carried ? date(recent.carried.date, L) : null)
+    : t.research.estimateNoReviewed,
+  o.estimateChart.captionClaims(recent.claims.length),
+  hasLine && recent.claims.length > 0 && o.estimateChart.captionTrend,
+];
+
+// Fig. 2 is titled with the use that holds the largest part of the total, when there is one.
+const topUsage = USAGES.map((u) => d.usages[u])
+  .filter((u) => u.usd !== null && u.usd > 0 && u.share !== null)
+  .sort((a, b) => b.usd! - a.usd!)[0];
+const usageTitle = topUsage
+  ? o.figUsageTitle(t.usages[topUsage.usage].name, percent(topUsage.share, L), topUsage.verifiers, d.rows.length)
+  : o.figUsage;
+
+const notes = notesFor();
+const markers = chartMarkers(findings, notes);
+const inRange = (day: string) => points.length > 0 && day >= points[0]!.date && day <= points.at(-1)!.date;
+
+const layers = COUNTED_IMPACTS.map((impact) => {
+  const rows = d.counted.filter((r) => r.exposed && r.impact === impact);
+  return {
+    label: t.impacts[impact].name,
+    tone: impact,
+    impact,
+    // Its $0 every day means "not tracked", not "nothing there".
+    untracked:
+      rows.length > 0 && rows.every((r) => r.status === 'untracked') && points.every((p) => p.impacts[impact] === 0),
+  };
+});
+const series = points.map((p) => ({ date: p.date, values: COUNTED_IMPACTS.map((impact) => p.impacts[impact]) }));
+const seriesCaption =
+  points.length === 0
+    ? null
+    : points.length === 1
+      ? o.figSeriesSingle(date(points[0]!.date, L), usdCompact(points[0]!.total, L))
+      : o.figSeriesCaption(date(points[0]!.date, L), date(points.at(-1)!.date, L));
+// Fig. 4 is titled with its conclusion once there are two days to compare.
+const seriesTitle =
+  points.length > 1
+    ? o.figSeriesTitle(
+        usdCompact(points[0]!.total, L),
+        // Without the year only when both ends fall in the same one.
+        points[0]!.date.slice(0, 4) === points.at(-1)!.date.slice(0, 4) ? dayShort(points[0]!.date, L) : date(points[0]!.date, L),
+        usdCompact(points.at(-1)!.total, L),
+      )
+    : o.figSeries;
+const staleDays = points.reduce((n, p) => n + p.stale, 0);
+
+// Change of the total since the banner entry (else the newest one). One
+// point compared with itself says nothing, so then no line is shown.
+const since = banner ?? findings.at(-1) ?? null;
+const measured = since ? changeSince(points, since.date) : null;
+const change = measured && measured.from.takenAt !== measured.to.takenAt ? measured : null;
+
+// Figures are numbered in reading order, skipping any that has nothing to show.
+let figures = 0;
+const fig = {
+  estimates: hasEstimates ? ++figures : 0,
+  usage: d.rows.length > 0 ? ++figures : 0,
+  treemap: ++figures,
+  series: ++figures,
+};
+
+const exposed = d.counted.filter((r) => r.exposed && r.usd !== null && r.usd > 0);
+// Fig. 3 is titled with its conclusion when there is one to state.
+const directTotal = d.impacts.direct;
+const treemapTitle =
+  directTotal.usd !== null && directTotal.share !== null
+    ? o.figTreemapTitle(usdCompact(directTotal.usd, L), percent(directTotal.share, L))
+    : o.figTreemap;
+---
+
+<Base
+  title={o.pageTitle(headline)}
+  description={o.shareDescription(headline, banner ? `${banner.title} (${date(banner.date, L)})` : null)}
+>
+  <Banner slot="banner" finding={banner} />
+  <Headline dashboard={d} />
+
+  <div class="wrap panels">
+    <FindProject dashboard={d} />
+
+    {
+      hasEstimates && (
+        <section class="panel" aria-labelledby="fig-estimates-title">
+          <Figure
+            n={fig.estimates}
+            id="fig-estimates"
+            level={2}
+            title={o.estimatesTitle}
+            caption={estimateCaption}
+            method="/methodology/#research"
+          >
+            <a slot="action" href="/research/">
+              {o.recentAll}
+            </a>
+            <RecentEstimates window={recent} reviewed={estimates.reviewed} claimed={estimates.claimed} weeks={weeks} />
+          </Figure>
+        </section>
+      )
+    }
+
+    {
+      d.rows.length > 0 && (
+        <section class="panel" aria-labelledby="fig-usage-title">
+          <Figure
+            n={fig.usage}
+            id="fig-usage"
+            level={2}
+            title={usageTitle}
+            caption={[
+              o.figUsageCaption(d.rows.length, d.uncounted.length),
+              d.takenAt && o.figUsageCaptionValue(date(d.takenAt, L)),
+            ]}
+            method="/methodology/#usage"
+          >
+            <UsageRing dashboard={d} />
+          </Figure>
+        </section>
+      )
+    }
+
+    <section class="panel" aria-labelledby="fig-treemap-title">
+      <Figure
+        n={fig.treemap}
+        id="fig-treemap"
+        level={2}
+        title={treemapTitle}
+        caption={[exposed.length > 0 && d.takenAt && o.figTreemapCaption(exposed.length, date(d.takenAt, L))]}
+        method="/methodology/#impact"
+      >
+        <Treemap rows={d.counted} total={d.headline.usd} />
+      </Figure>
+      <p class="all-link"><a href="/projects/">{o.topAll(d.rows.length)}</a></p>
+    </section>
+
+    <section class="panel" aria-labelledby="fig-series-title">
+      <Figure
+        n={fig.series}
+        id="fig-series"
+        level={2}
+        title={seriesTitle}
+        caption={[
+          seriesCaption,
+          staleDays > 0 && t.chart.staleDays(staleDays),
+          ...(points.length > 1 ? notes.filter((n) => inRange(n.date)).map((n) => t.chart.noteLine(date(n.date, L), n.text)) : []),
+        ]}
+        method="/methodology/#charts"
+      >
+        <AreaChart
+          id="series"
+          points={series}
+          layers={layers}
+          markers={markers}
+          ranges={SITE.chartRanges}
+          ariaLabel={o.figSeries}
+        >
+          {
+            change && since && (
+              <p class="change" slot="lead">
+                <strong class="num" title={usdFull(change.delta, L)}>
+                  {o.change.amount(usdSigned(change.delta, L), change.pct !== null ? percentSigned(change.pct, L) : null)}
+                </strong>{' '}
+                {change.exact
+                  ? o.change.since(since.title, date(since.date, L))
+                  : o.change.sinceLater(date(change.from.date, L), since.title, date(since.date, L))}
+              </p>
+            )
+          }
+        </AreaChart>
+      </Figure>
+    </section>
+
+    <MigrationSummary migration={d.migration} rows={d.counted} summary />
+  </div>
+</Base>
+
+<style>
+  .panels {
+    display: grid;
+    gap: clamp(16px, 2.4vw, 28px);
+    padding-top: clamp(28px, 4vw, 44px);
+  }
+  .all-link {
+    margin-top: 16px;
+    font-size: 0.875rem;
+  }
+  .change {
+    font-size: 0.9375rem;
+    color: var(--text-2);
+  }
+  .change strong {
+    color: var(--text);
+    font-weight: 700;
+  }
+</style>

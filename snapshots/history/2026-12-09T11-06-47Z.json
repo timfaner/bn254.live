@@ -1,0 +1,18 @@
+{
+  "collectors": {
+    "defillama": {
+      "count": 1,
+      "ok": true
+    }
+  },
+  "exposures": {
+    "tornado-cash/pool-verifier": {
+      "asOf": "2026-12-09T11:06:47.749Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 428658187.51642
+    }
+  },
+  "takenAt": "2026-12-09T11:06:47Z",
+  "version": 1
+}

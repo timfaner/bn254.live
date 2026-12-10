@@ -1,0 +1,206 @@
+id: taiko
+name: Taiko Alethia
+category: rollup
+website: https://taiko.xyz
+description: >-
+  Based rollup on Ethereum with a multi-proof system (SGX, SP1 and RISC Zero).
+  Validity proofs became mandatory with the Unzen upgrade on 2026-08-03. Its
+  ZkRequiredVerifier accepts exactly two proofs of different kinds, at least
+  one of them a ZK proof; the SP1 and RISC Zero branches are recorded as
+  separate verifiers because they use different trusted setups.
+verifiers:
+  - id: zk-proof-verifiers
+    name: SP1 PLONK verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      Each proven range needs exactly two proofs that Taiko's
+      ZkRequiredVerifier accepts as a pair: an SGX proof (geth or reth) with
+      an SP1 or a RISC Zero proof, or an SP1 proof with a RISC Zero proof.
+      This is the SP1 branch: SP1 proofs wrapped in PLONK over BN254 (Aztec
+      Ignition SRS), checked by the SP1Verifier on Ethereum. Taiko says every
+      block today carries an SGX proof and an SP1 proof.
+    impactRationale: >-
+      Proof submission is limited to a whitelist of 2 provers (ETHBEAT), so an
+      attacker also needs a whitelisted prover's key. That whitelist does not
+      stop a whitelisted prover itself, or anyone holding a stolen prover key.
+      The two-proof rule does not count: the contract accepts SP1 together
+      with RISC Zero, and both are wrapped in proofs over BN254, so a BN254
+      break forges both and no SGX proof is needed. Taiko adds that bridge
+      withdrawals are capped every 24 hours, which limits a loss but does not
+      stop it.
+    loss:
+      summary: Tokens held on Ethereum in Taiko's canonical bridge.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: all-of
+    proofSystem: plonk (SP1)
+    trustedSetup: aztec-ignition
+    uses:
+      - succinct-sp1
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0xc3c6dDDAc8829b233Dc6536Ec024775a57b0AF2A"
+        label: SP1Verifier, SP1 Hypercube PLONK (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x7284aaC05555Ae6559bdAd8B4221eC9584254Eec"
+        label: ZkRequiredVerifier, which accepts the pairs of proofs (verified source)
+    mitigations:
+      - type: permissioned-prover
+        note: >-
+          ProverWhitelist with 2 whitelisted provers. It does not stop a
+          whitelisted prover, or a stolen prover key.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: multi-proof
+        note: >-
+          ZkRequiredVerifier needs exactly two proofs, at least one of them
+          ZK: SGX (geth or reth) with SP1 or RISC Zero, or RISC Zero with SP1.
+          The second proof can be RISC Zero, which is also wrapped in a proof
+          over BN254, so the rule does not stand in the way of a BN254 break.
+        independentOfCurve: false
+        actsBeforeLoss: true
+      - type: rate-limit
+        note: >-
+          Taiko says withdrawals from the L1 bridge are capped every 24 hours.
+          The cap limits how much can leave per day; it does not stop a loss.
+        independentOfCurve: true
+        actsBeforeLoss: false
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          The SP1 zkVM proof reaches Ethereum wrapped in a PLONK proof over
+          BN254; only the wrapper is checked on chain, so the inner proof does
+          not stop a forged one.
+    precondition: An attacker also needs a whitelisted prover's key.
+    upgradeability: upgradeable
+    migration:
+      stage: plan-announced
+      target: on-chain verifier that does not rely on BN254, with Succinct
+      note: >-
+        Taiko says it is working with Succinct and other ZK projects to switch
+        to a verifier that does not rely on BN254 once one is ready for
+        production. No date given.
+      updatedAt: 2026-12-07
+    exposure:
+      source: l2beat
+      key: taiko
+      note: >-
+        ETHBEAT canonically bridged value: tokens held on Ethereum in Taiko's
+        canonical bridge (ETH in the Bridge, ERC-20s in the ERC20Vault). About
+        $7.4M on 2026-12-09, of which about $5.8M (79%) is TAIKO, Taiko's own
+        token; ETH and stablecoins are about $1.4M. Externally bridged tokens
+        are excluded. Counted once, here, for both of Taiko's BN254 verifiers
+        (SP1 and RISC Zero), which guard the same bridge.
+    evidence:
+      - title: ETHBEAT, Taiko Alethia (proof system, prover whitelist, upgrades)
+        url: https://ethbeat.org/layer2s/projects/taiko
+      - title: ZkRequiredVerifier, verified source (the accepted pairs of proofs)
+        url: https://eth.blockscout.com/address/0x7284aaC05555Ae6559bdAd8B4221eC9584254Eec?tab=contract
+      - title: Taiko proof on Ethereum (block 26,593,620) through the SP1 PLONK v6.1.0 verifier
+        url: https://etherscan.io/tx/0xa3b28b9f8be2a485422578c4e27717258e0820f227c0d5ab18d7455abefa6488
+      - title: Taiko statement on BN254 (thread)
+        url: https://x.com/taikoxyz/status/2129950176689148061
+        date: 2026-12-07
+
+  - id: risc-zero-groth16-verifier
+    name: RISC Zero Groth16 verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      Each proven range needs exactly two proofs that Taiko's
+      ZkRequiredVerifier accepts as a pair: an SGX proof (geth or reth) with
+      an SP1 or a RISC Zero proof, or an SP1 proof with a RISC Zero proof.
+      This is the RISC Zero branch: RISC Zero receipts wrapped in Groth16 over
+      BN254 (RISC Zero's v3.1.0 setup), checked by the RiscZeroGroth16Verifier
+      on Ethereum.
+    impactRationale: >-
+      Proof submission is limited to a whitelist of 2 provers (ETHBEAT), so an
+      attacker also needs a whitelisted prover's key. That whitelist does not
+      stop a whitelisted prover itself, or anyone holding a stolen prover key.
+      The two-proof rule does not count: the contract accepts RISC Zero
+      together with SP1, and both are wrapped in proofs over BN254, so a BN254
+      break forges both and no SGX proof is needed. Taiko adds that bridge
+      withdrawals are capped every 24 hours, which limits a loss but does not
+      stop it.
+    loss:
+      summary: Tokens held on Ethereum in Taiko's canonical bridge.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: all-of
+    proofSystem: groth16 (RISC Zero)
+    trustedSetup: risc0-groth16-v3-1
+    uses:
+      - risc-zero
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x8c915b5071206C6E328BC18529586c513408aB3b"
+        label: RISC Zero Groth16 verifier v3.1.0 (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x7284aaC05555Ae6559bdAd8B4221eC9584254Eec"
+        label: ZkRequiredVerifier, which accepts the pairs of proofs (verified source)
+    mitigations:
+      - type: permissioned-prover
+        note: >-
+          ProverWhitelist with 2 whitelisted provers. It does not stop a
+          whitelisted prover, or a stolen prover key.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: multi-proof
+        note: >-
+          ZkRequiredVerifier needs exactly two proofs, at least one of them
+          ZK: SGX (geth or reth) with SP1 or RISC Zero, or RISC Zero with SP1.
+          The second proof can be SP1, which is also wrapped in a proof over
+          BN254, so the rule does not stand in the way of a BN254 break.
+        independentOfCurve: false
+        actsBeforeLoss: true
+      - type: rate-limit
+        note: >-
+          Taiko says withdrawals from the L1 bridge are capped every 24 hours.
+          The cap limits how much can leave per day; it does not stop a loss.
+        independentOfCurve: true
+        actsBeforeLoss: false
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          The RISC Zero zkVM receipt reaches Ethereum wrapped in a Groth16
+          proof over BN254; only the wrapper is checked on chain, so the inner
+          proof does not stop a forged one.
+    precondition: An attacker also needs a whitelisted prover's key.
+    upgradeability: upgradeable
+    migration:
+      stage: plan-announced
+      target: on-chain verifier that does not rely on BN254, with Succinct
+      note: >-
+        Taiko says it is working with Succinct and other ZK projects to switch
+        to a verifier that does not rely on BN254 once one is ready for
+        production. No date given.
+      updatedAt: 2026-12-07
+    exposure:
+      source: none
+      note: >-
+        This verifier guards the same bridge as the SP1 PLONK verifier. The
+        bridge value is counted once, under that verifier, and not tracked
+        here to avoid double counting.
+    evidence:
+      - title: ETHBEAT, Taiko Alethia (proof system, prover whitelist, upgrades)
+        url: https://ethbeat.org/layer2s/projects/taiko
+      - title: ETHBEAT ZK catalog, RISC Zero (Taiko verifier, trusted setup)
+        url: https://ethbeat.org/zk-catalog/risc0
+      - title: ZkRequiredVerifier, verified source (the accepted pairs of proofs)
+        url: https://eth.blockscout.com/address/0x7284aaC05555Ae6559bdAd8B4221eC9584254Eec?tab=contract
+      - title: Taiko statement on BN254 (thread)
+        url: https://x.com/taikoxyz/status/2129950176689148061
+        date: 2026-12-07

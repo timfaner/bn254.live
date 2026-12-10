@@ -1,0 +1,56 @@
+---
+/**
+ * The impact's shape: triangle (directly affected), square (affected, with a
+ * safeguard), ring (not affected). Paired with the impact colour so that
+ * colour is never the only cue. Decorative: the word is always nearby.
+ */
+import type { Impact } from '@schema/registry';
+
+interface Props {
+  impact: Impact;
+  size?: number;
+  /** Draw in currentColor instead of the impact colour (e.g. on an impact fill). */
+  ink?: boolean;
+}
+const { impact, size = 12, ink = false } = Astro.props;
+---
+
+<svg
+  class:list={['shape', `i-${impact}`, { ink }]}
+  width={size}
+  height={size}
+  viewBox="0 0 12 12"
+  aria-hidden="true"
+  focusable="false"
+>
+  {impact === 'direct' && <path d="M6 1 11.2 10.6H.8Z" />}
+  {impact === 'guarded' && <rect x="1.4" y="1.4" width="9.2" height="9.2" rx="1" />}
+  {impact === 'unaffected' && <circle cx="6" cy="6" r="4.2" fill="none" stroke-width="2.2" />}
+</svg>
+
+<style>
+  .shape {
+    flex: none;
+    display: inline-block;
+    vertical-align: -0.08em;
+  }
+  .i-direct {
+    fill: var(--impact-direct);
+  }
+  .i-guarded {
+    fill: var(--impact-guarded);
+    stroke: var(--impact-guarded-line);
+    stroke-width: 1;
+  }
+  .i-unaffected {
+    stroke: var(--impact-unaffected);
+  }
+  .ink {
+    fill: currentColor;
+    stroke: none;
+  }
+  .ink.i-unaffected {
+    fill: none;
+    stroke: currentColor;
+  }
+</style>

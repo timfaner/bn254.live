@@ -1,0 +1,160 @@
+id: world-id
+name: World ID
+category: identity
+website: https://world.org/
+description: >-
+  Proof-of-personhood protocol by World (Tools for Humanity). Apps check that
+  a user is a unique verified human, without learning who, by verifying a
+  zero-knowledge proof of membership in the World ID set. World ID 3.0 and
+  4.0 have separate on-chain verifiers, recorded separately here.
+verifiers:
+  - id: membership-proof-verifier
+    name: WorldIDRouter (World ID 3.0)
+    curve: bn254
+    usage: membership-proof
+    impact: direct
+    summary: >-
+      On-chain apps verify World ID 3.0 proofs, which are Groth16 over BN254,
+      through the WorldIDRouter on Ethereum, World Chain, Base, Optimism and
+      Polygon. Its verifyProof function is public, so anyone can submit a
+      proof.
+    impactRationale: >-
+      World ID itself holds no funds. A forged proof would let an attacker
+      pass as any number of unique verified humans, breaking the sybil
+      resistance of every app that gates claims, votes or rewards on World ID.
+      Anyone can submit a proof, and nothing besides the proof shows that the
+      caller is a member. Those apps carry the financial exposure, and it is
+      not tracked here. The use of BN254 is direct.
+    loss:
+      summary: >-
+        The sybil resistance of apps that gate claims, votes or rewards on
+        World ID 3.0: a forged proof passes as any number of unique verified
+        humans.
+      kind: identity
+      owner: downstream-apps
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: groth16
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x163b09b4fe21177c455d850bd815b6d583732432"
+        label: WorldIDRouter, World ID 3.0 (id.worldcoin.eth, World docs)
+      - chain: world-chain
+        address: "0x17B354dD2595411ff79041f930e491A4Df39A278"
+        label: WorldIDRouter, World ID 3.0 (World docs)
+      - chain: base
+        address: "0xBCC7e5910178AFFEEeBA573ba6903E9869594163"
+        label: WorldIDRouter, World ID 3.0 (World docs)
+      - chain: optimism
+        address: "0x57f928158C3EE7CDad1e4D8642503c4D0201f611"
+        label: WorldIDRouter, World ID 3.0 (optimism.id.worldcoin.eth, World docs)
+      - chain: polygon
+        address: "0x515f06B36E6D3b707eAecBdeD18d8B384944c87f"
+        label: WorldIDRouter, World ID 3.0 (polygon.id.worldcoin.eth, World docs)
+    mitigations: []
+    nonDefences: []
+    upgradeability: upgradeable
+    migration:
+      stage: acknowledged
+      target: ProveKit
+      note: >-
+        dcbuilder, writing as part of the World team, said World is moving
+        World ID proofs from Groth16 to ProveKit and that the timelines are
+        easy to meet. No official announcement or date was found, and whether
+        the new on-chain path avoids BN254 was not stated. The router is an
+        upgradeable proxy whose upgrades its owner authorises; the owner's
+        delay and emergency path were not established.
+      updatedAt: 2026-12-06
+    exposure:
+      source: none
+      note: >-
+        World ID holds no funds. Value in apps that pay out on a World ID proof
+        is not tracked.
+    evidence:
+      - title: World docs, on-chain verification (WorldIDRouter and WorldIDVerifier addresses)
+        url: https://docs.world.org/world-id/idkit/onchain-verification
+      - title: World docs, World ID 3.0 contracts and architecture
+        url: https://docs.world.org/world-id/reference/contracts
+      - title: WorldIDRouterImplV1, verifyProof (public verification entry point)
+        url: https://github.com/worldcoin/world-id-contracts/blob/f959f725c3ee2dec1ed24944d5b9593b68c7b8a4/src/WorldIDRouterImplV1.sol#L342
+      - title: WorldIDImpl, upgrade authorisation (owner only)
+        url: https://github.com/worldcoin/world-id-contracts/blob/f959f725c3ee2dec1ed24944d5b9593b68c7b8a4/src/abstract/WorldIDImpl.sol#L71
+      - title: World Chain transaction through the World ID 3.0 router (block 38,756,751)
+        url: https://worldscan.org/tx/0x727285639b9ea90c8b231312357c16e9e87eba7e1f70b9dbfdd69198d6334622
+      - title: dcbuilder (World) on moving World ID proofs from Groth16 to ProveKit
+        url: https://x.com/dcbuilder/status/2129690507299434952
+        date: 2026-12-06
+
+  - id: v4-membership-proof-verifier
+    name: WorldIDVerifier (World ID 4.0)
+    curve: bn254
+    usage: membership-proof
+    impact: direct
+    summary: >-
+      On-chain apps on World Chain verify World ID 4.0 proofs, which are
+      Groth16 over BN254, through the WorldIDVerifier proxy. Its verify
+      function is public, so anyone can submit a proof.
+    impactRationale: >-
+      World ID itself holds no funds. A forged proof would let an attacker
+      pass as any number of unique verified humans, breaking the sybil
+      resistance of every app that gates claims, votes or rewards on World ID
+      4.0. Anyone can submit a proof, and nothing besides the proof shows that
+      the caller is a member. Those apps carry the financial exposure, and it
+      is not tracked here. The use of BN254 is direct.
+    loss:
+      summary: >-
+        The sybil resistance of apps that gate claims, votes or rewards on
+        World ID 4.0: a forged proof passes as any number of unique verified
+        humans.
+      kind: identity
+      owner: downstream-apps
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: groth16
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: world-chain
+        address: "0x00000000009E00F9FE82CfeeBB4556686da094d7"
+        label: WorldIDVerifier, World ID 4.0 production proxy (World docs)
+    mitigations: []
+    nonDefences: []
+    upgradeability: upgradeable
+    migration:
+      stage: acknowledged
+      target: ProveKit
+      note: >-
+        dcbuilder, writing as part of the World team, said World is moving
+        World ID proofs from Groth16 to ProveKit and that the timelines are
+        easy to meet. No official announcement or date was found, and whether
+        the new on-chain path avoids BN254 was not stated. The verifier is an
+        upgradeable proxy whose owner can replace the Groth16 verifier
+        contract; the owner's delay and emergency path were not established.
+      updatedAt: 2026-12-06
+    exposure:
+      source: none
+      note: >-
+        World ID holds no funds. Value in apps that pay out on a World ID proof
+        is not tracked.
+    evidence:
+      - title: World docs, on-chain verification (WorldIDRouter and WorldIDVerifier addresses)
+        url: https://docs.world.org/world-id/idkit/onchain-verification
+      - title: WorldIDVerifier, verify (public verification entry point)
+        url: https://github.com/worldcoin/world-id-protocol/blob/cea137fb6fdf81ac94ceaf99f591ddbf3c3328da/contracts/src/core/WorldIDVerifier.sol#L98
+      - title: WorldIDVerifier, updateVerifier (owner only)
+        url: https://github.com/worldcoin/world-id-protocol/blob/cea137fb6fdf81ac94ceaf99f591ddbf3c3328da/contracts/src/core/WorldIDVerifier.sol#L278
+      - title: World Chain transaction through the World ID 4.0 verifier (block 38,756,598)
+        url: https://worldscan.org/tx/0x6e75ce22128c562acd4ca570109ca91b9eb849f614d34f437748b54d792c836c
+      - title: World ID 4.0 protocol specification
+        url: https://github.com/worldcoin/world-id-protocol/tree/main/docs/world-id-4-specs
+      - title: dcbuilder (World) on moving World ID proofs from Groth16 to ProveKit
+        url: https://x.com/dcbuilder/status/2129690507299434952
+        date: 2026-12-06

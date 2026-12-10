@@ -1,0 +1,113 @@
+---
+/**
+ * Monochrome line icon for what BN254 is used for. Neutral (currentColor) on
+ * purpose: colour belongs to impact levels, so a usage can never be mistaken for one.
+ * The one place a use has a colour is the overview's ring (charts/UsageRing.astro),
+ * whose hues are none of the impact colours.
+ * Decorative: the usage name is always written next to it or in its title.
+ */
+import type { Usage } from '@schema/registry';
+
+interface Props {
+  usage: Usage;
+  size?: number;
+}
+const { usage, size = 16 } = Astro.props;
+---
+
+<svg
+  class="usage-icon"
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.8"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+  focusable="false"
+>
+  {
+    usage === 'privacy-proof' && (
+      <>
+        <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
+        <path d="M4 20 20 4" />
+      </>
+    )
+  }
+  {
+    usage === 'rollup-state-proof' && (
+      <>
+        <path d="m12 3 9 4.5-9 4.5-9-4.5Z" />
+        <path d="m3 12 9 4.5 9-4.5" />
+        <path d="m3 16.5 9 4.5 9-4.5" />
+      </>
+    )
+  }
+  {
+    usage === 'proof-wrapper' && (
+      <>
+        <path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5Z" />
+        <path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" />
+      </>
+    )
+  }
+  {
+    usage === 'membership-proof' && (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <circle cx="9" cy="11" r="2.2" />
+        <path d="M5.8 16.2c.7-1.6 1.8-2.4 3.2-2.4s2.5.8 3.2 2.4M15 10h3M15 13.5h3" />
+      </>
+    )
+  }
+  {
+    usage === 'bridge-proof' && (
+      <>
+        <path d="M2 17h20M4 17v-4M20 17v-4M2 13h20" />
+        <path d="M5 13c2-4 4.2-6 7-6s5 2 7 6" />
+      </>
+    )
+  }
+  {
+    usage === 'login-proof' && (
+      <>
+        <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+        <path d="M3 12h11M10 8l4 4-4 4" />
+      </>
+    )
+  }
+  {
+    usage === 'solvency-proof' && (
+      <>
+        <path d="M12 4v16M8 20h8M4 7h16" />
+        <path d="M4 7 1.5 13a2.5 2.5 0 0 0 5 0ZM20 7l-2.5 6a2.5 2.5 0 0 0 5 0Z" />
+      </>
+    )
+  }
+  {
+    usage === 'bls-signature' && (
+      <>
+        <circle cx="7.5" cy="12" r="3.5" />
+        <path d="M11 12h10M17.5 12v3.5M20.5 12v2.5" />
+      </>
+    )
+  }
+  {
+    usage === 'indirect' && (
+      <>
+        <path d="M9.5 14.5 14.5 9.5" />
+        <path d="M11 6.5 12.6 5a4 4 0 0 1 5.7 5.7L16.8 12.2M7.2 11.8 5.7 13.3a4 4 0 0 0 5.7 5.7l1.5-1.5" stroke-dasharray="2 2.4" />
+      </>
+    )
+  }
+</svg>
+
+<style>
+  .usage-icon {
+    flex: none;
+    display: inline-block;
+    vertical-align: -0.15em;
+  }
+</style>

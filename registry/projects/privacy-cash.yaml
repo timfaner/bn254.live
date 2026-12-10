@@ -1,0 +1,79 @@
+id: privacy-cash
+name: Privacy Cash
+category: privacy
+website: https://privacycash.org/
+description: >-
+  Shielded pool program on Solana for SOL and SPL tokens. Deposits become
+  commitments in a Merkle tree; withdrawals and transfers out of the pool
+  need a zero-knowledge proof. DefiLlama also lists deployments on Base,
+  Ethereum, BNB Chain and Robinhood Chain, which this record does not cover.
+verifiers:
+  - id: pool-verifier
+    name: Pool verifier
+    curve: bn254
+    usage: privacy-proof
+    impact: direct
+    summary: >-
+      The program's transact and transact_spl instructions move funds into or
+      out of the pool only against a Groth16 proof, verified over BN254 with
+      Solana's alt_bn128 syscalls (code taken from Light Protocol's
+      groth16-solana).
+    impactRationale: >-
+      Any signer can call transact or transact_spl, and the proof is the only
+      check that the spender owns the notes being spent; the root, amount,
+      fee and account checks do not establish that. The program has no pause
+      and no limit or delay on withdrawals. Its upgrade authority could
+      replace the program, but only after someone notices an attack.
+    loss:
+      summary: SOL and SPL tokens held by the Privacy Cash program on Solana.
+      kind: custody-funds
+      owner: project-custody
+    location: solana-program
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: groth16
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: solana
+        address: 9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD
+        label: Privacy Cash program (mainnet program ID in the repository's Anchor.toml)
+    mitigations: []
+    nonDefences: []
+    upgradeability: upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        No plan to replace the BN254 verifier was found, and the sources
+        checked do not establish a stage. The program's upgrade authority is
+        AWexibGxNFKTa1b5R5MN4PJr9HWnWRwf8EW9g8cLx3dM, which the README calls a
+        multisig wallet; its signers and any delay were not checked. The
+        trusted setup behind the verifying key is not known.
+      updatedAt: 2026-12-09
+    exposure:
+      source: defillama
+      key: privacy-cash
+      note: >-
+        DefiLlama TVL of Privacy Cash on every chain it tracks: about $1.36M
+        on Solana and about $72K on Base, Ethereum, BNB Chain and Robinhood
+        Chain on 2026-12-09. The EVM deployments are not covered by this
+        verifier, so the figure overstates its pool by about 5%. DefiLlama
+        counts the coins held in the protocol's contracts.
+    evidence:
+      - title: Privacy Cash repository (README, audits, upgrade authority)
+        url: https://github.com/Privacy-Cash/privacy-cash
+      - title: Anchor.toml (mainnet program ID)
+        url: https://github.com/Privacy-Cash/privacy-cash/blob/main/anchor/Anchor.toml
+      - title: Program source, transact and transact_spl
+        url: https://github.com/Privacy-Cash/privacy-cash/blob/main/anchor/programs/zkcash/src/lib.rs
+      - title: Groth16 verifier over alt_bn128 (from Light Protocol's groth16-solana)
+        url: https://github.com/Privacy-Cash/privacy-cash/blob/f79b82ffccdbdc086da80dc18a3d99f43b5aa52c/anchor/programs/zkcash/src/groth16.rs
+      - title: ProgramData account (upgrade authority)
+        url: https://explorer.solana.com/address/863Rd7vyk2vGoME8rh7t92K5X4czFY4WDCS9LYwZbvsV
+      - title: Transact on Solana mainnet (slot 479,533,311)
+        url: https://explorer.solana.com/tx/2TARvFtJnT5g6xspn3BYvuXFYjtJ5aF5FtoJ52ysVVfSj4iwyMtYDo1UMfCbrijtoMTF1aijG1Ct8XHvNBTS6Y5p
+        date: 2026-12-09
+      - title: DefiLlama, Privacy Cash (TVL by chain)
+        url: https://defillama.com/protocol/privacy-cash

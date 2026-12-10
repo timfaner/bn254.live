@@ -1,0 +1,46 @@
+---
+/**
+ * A project's icon from site/public/icons/<id>.*, or a monogram tile when
+ * there is none. Decorative: the project name is always written next to it.
+ */
+import { iconUrl, monogram } from '../utils/icons';
+
+interface Props {
+  id: string;
+  name: string;
+  size?: number;
+}
+const { id, name, size = 24 } = Astro.props;
+const src = iconUrl(id);
+---
+
+{
+  src ? (
+    <img class="icon" src={src} alt="" width={size} height={size} loading="lazy" decoding="async" style={`--s:${size}px`} />
+  ) : (
+    <span class="icon mono" aria-hidden="true" style={`--s:${size}px`}>
+      {monogram(name)}
+    </span>
+  )
+}
+
+<style>
+  .icon {
+    flex: none;
+    width: var(--s);
+    height: var(--s);
+    border-radius: calc(var(--s) * 0.22);
+    box-shadow: 0 0 0 1px var(--line);
+    background: var(--surface-2);
+    object-fit: cover;
+  }
+  .mono {
+    display: inline-grid;
+    place-items: center;
+    font-size: calc(var(--s) * 0.5);
+    font-weight: 750;
+    line-height: 1;
+    color: var(--text-2);
+    background: var(--surface-2);
+  }
+</style>

@@ -1,0 +1,111 @@
+id: lens
+name: Lens
+category: rollup
+website: https://lens.xyz
+description: >-
+  L2 for social apps on Ethereum, built on the ZK Stack, ZKsync's chain
+  framework. A validium using Avail until 2026-11-10, when it became a rollup
+  posting data to Ethereum blobs. It settles through the same verifier
+  contracts as ZKsync Era. Stage 0 on ETHBEAT.
+verifiers:
+  - id: l1-verifier
+    name: L1 verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      Batches are proven with the Boojum STARK, wrapped in a PLONK or FFLONK
+      proof over BN254 (Aztec Ignition SRS), and checked on Ethereum by the
+      verifier contracts that ZKsync Era also uses. A batch proof on
+      2026-12-09 (Ethereum block 26,593,457) went through the FFLONK verifier.
+    impactRationale: >-
+      Only whitelisted validators can commit, prove and execute batches
+      (ETHBEAT), so an attacker also needs a validator key. The allowlist does
+      not stop a validator itself, or anyone holding a stolen validator key.
+      ETHBEAT notes that Priority Mode, which would let anyone settle batches,
+      cannot be activated on Lens. Batches wait before they execute and the
+      Security Council can freeze ZK Stack chains, but that only helps if
+      someone notices an invalid batch in time, so it is not counted.
+    loss:
+      summary: >-
+        Lens's share of the tokens held on Ethereum in its canonical bridges,
+        mainly the ZK Stack shared bridge.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: any-of
+    proofSystem: plonk, fflonk (wrapping Boojum)
+    trustedSetup: aztec-ignition
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x5D5d33B16D9e79d9d9b8196ec760e70a31A44711"
+        label: EraDualVerifier v33, routes each proof to the PLONK or FFLONK verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x71ef07eB0BaFE5342f7d9513Fe7A544Dc90B8001"
+        label: EraVerifierPlonk v33, shared with ZKsync Era (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x870C0A2bd4f253dd867b2239a0d8d86f87D64128"
+        label: EraVerifierFflonk v33, shared with ZKsync Era (listed by ETHBEAT)
+    mitigations:
+      - type: permissioned-prover
+        note: >-
+          Only whitelisted validators, acting through the ValidatorTimelock,
+          can commit, prove and execute batches. It does not stop a validator,
+          or a stolen validator key.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: exit-delay
+        note: >-
+          Batches execute 1 day after they are committed (ETHBEAT's recorded
+          configuration at Ethereum block 26,526,856). A delay alone does not
+          stop a loss.
+        independentOfCurve: true
+      - type: security-council
+        note: >-
+          The Security Council can freeze the chains of the shared
+          ChainTypeManager for 12 hours (soft freeze) or 7 days (hard freeze).
+          Whether it would act within the execution delay was not assessed.
+        independentOfCurve: true
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          Batches are proven with the Boojum STARK, but only the PLONK or
+          FFLONK wrapper over BN254 is checked on Ethereum, so the inner proof
+          does not stop a forged one.
+    precondition: An attacker also needs a validator key.
+    upgradeability: timelocked-upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        Matter Labs plans Airbender Prime, a hash-based proof that every batch
+        of an upgraded ZK Stack chain must pass alongside the BN254 proof, to
+        be built and proposed by the end of 2026. Whether and when Lens
+        upgrades is not known; the batch proved on 2026-12-09 still used the
+        BN254 verifier. Shared ZK Stack upgrades wait 5 to 9 days, or none
+        through the Emergency Upgrade Board (ETHBEAT).
+      updatedAt: 2026-12-09
+    exposure:
+      source: l2beat
+      key: lens
+      note: >-
+        ETHBEAT canonically bridged value: tokens bridged from Ethereum to
+        Lens through its canonical bridges. About $295K on 2026-12-09, mostly
+        LGHO, Lens's gas token (about $217K), and USDC (about $53K).
+    evidence:
+      - title: ETHBEAT, Lens (state validation, permissions, upgrades, move to a rollup)
+        url: https://ethbeat.org/layer2s/projects/lens
+      - title: ETHBEAT ZK catalog, Boojum verifiers and trusted setup
+        url: https://ethbeat.org/zk-catalog/boojum
+      - title: Lens batch proof on Ethereum (block 26,593,457) through EraVerifierFflonk
+        url: https://etherscan.io/tx/0xfb3ff6223ea79c63e51dacebeed2cf888cd204b8742a514ac008e13fe607514c
+        date: 2026-12-09
+      - title: ETHBEAT recorded configuration for Lens (validators, execution delay)
+        url: https://github.com/l2beat/l2beat/blob/4fc000e3d52eb449886a8e879adf49c23ee71455/packages/config/src/projects/lens/discovered.json
+      - title: ZKsync, Beyond BN254 with Airbender Prime
+        url: https://www.zksync.io/blog/beyond-bn254-airbender-prime
+        date: 2026-12-08

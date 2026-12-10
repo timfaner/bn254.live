@@ -1,0 +1,109 @@
+id: zksync-era
+name: ZKsync Era
+category: rollup
+website: https://zksync.io/
+description: >-
+  ZK rollup on Ethereum run by Matter Labs and governed by ZKsync governance.
+  Stage 0 on ETHBEAT.
+verifiers:
+  - id: l1-verifier
+    name: L1 verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      Batches are proven with the Boojum STARK, wrapped in a PLONK or FFLONK
+      proof over BN254 (Aztec Ignition SRS) that the Ethereum verifier checks
+      before a batch can execute.
+    impactRationale: >-
+      A forged proof is not enough on its own. ETHBEAT lists whitelisted
+      validators as the only ones who can commit, prove and execute batches,
+      and executed batches wait 24 hours after proving, during which the
+      Security Council can freeze the chain. ZKsync says independent
+      verification nodes watch for invalid state in that window. An attacker
+      therefore also needs the operator's keys, or a forgery that goes
+      unnoticed for a day.
+    loss:
+      summary: >-
+        Era's share of the tokens bridged from Ethereum through the ZK Stack
+        shared bridge.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: any-of
+    proofSystem: plonk, fflonk (wrapping Boojum)
+    trustedSetup: aztec-ignition
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x71ef07eB0BaFE5342f7d9513Fe7A544Dc90B8001"
+        label: EraVerifierPlonk v33 (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x870C0A2bd4f253dd867b2239a0d8d86f87D64128"
+        label: EraVerifierFflonk v33 (listed by ETHBEAT)
+    mitigations:
+      - type: permissioned-prover
+        note: >-
+          Only whitelisted validators can commit, prove and execute batches;
+          ZKsync says only its authorised operator submits them.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: exit-delay
+        note: >-
+          Batches execute 24 hours after they are proven, leaving time to react
+          to an invalid proof.
+        actsBeforeLoss: true
+      - type: security-council
+        note: >-
+          The Security Council can soft-freeze (12 hours, 3 of 8) or hard-freeze
+          (7 days, 6 of 8) the chain.
+        actsBeforeLoss: true
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          Batches are proven with the Boojum STARK, but only the PLONK or
+          FFLONK wrapper over BN254 is checked on Ethereum, so the inner proof
+          does not stop a forged one.
+    precondition: >-
+      An attacker also needs the operator's keys, or a forgery that goes
+      unnoticed for a day.
+    upgradeability: timelocked-upgradeable
+    migration:
+      stage: plan-announced
+      target: hash-based second proof (Airbender Prime) alongside the BN254 proof
+      note: >-
+        Matter Labs plans to have Airbender Prime, a hash-based proof checked
+        alongside the existing one through a multi-proof verifier (ZIP-20,
+        approved by the Token Assembly), built and proposed by the end of 2026.
+        Standard upgrades go through a multi-day timelock; ETHBEAT notes an
+        Emergency Upgrade Board that can upgrade instantly, which ZKsync says
+        could fast-track the change.
+      updatedAt: 2026-12-08
+    exposure:
+      source: l2beat
+      key: zksync-era
+      note: >-
+        ETHBEAT canonically bridged value: tokens bridged from Ethereum through
+        the ZK Stack shared bridge, whose Ethereum escrow is shared by all ZK
+        Stack chains; ETHBEAT counts Era's share as the L2 supply of each
+        bridged token. About $74M on 2026-12-09, mostly ETH ($51M) and USDC
+        ($19M). ZK, minted on Era, and other natively minted or externally
+        bridged tokens (about $80M) are excluded.
+    evidence:
+      - title: ETHBEAT, ZKsync Era (state validation, permissions, TVS)
+        url: https://ethbeat.org/layer2s/projects/zksync-era
+      - title: ETHBEAT ZK catalog, Boojum verifiers
+        url: https://ethbeat.org/zk-catalog/boojum
+      - title: Alex Gluchowski on moving ZKsync chains to Airbender Prime
+        url: https://x.com/gluk64/status/2129624726708335100
+        date: 2026-12-06
+      - title: ZKsync statement on BN254 (thread)
+        url: https://x.com/zksync/status/2130016957290443019
+        date: 2026-12-07
+      - title: ZKsync, Beyond BN254 with Airbender Prime
+        url: https://www.zksync.io/blog/beyond-bn254-airbender-prime
+        date: 2026-12-08

@@ -1,0 +1,161 @@
+---
+/**
+ * Every impact level on the methodology page: one archetype stack per level,
+ * each taken from a real registry entry (the largest counted verifier with
+ * that impact, or the first one not affected), so the explanation can never
+ * drift from the data. Levels with no verifier get their definition only.
+ * The page supplies the heading.
+ */
+import type { VerifierRow, VerifierLinks } from '@lib/aggregate';
+import { IMPACTS } from '@lib/aggregate';
+import type { Impact } from '@schema/registry';
+import { archetypes } from '../../charts/stack';
+import Stack from './Stack.astro';
+import StackLegend from './StackLegend.astro';
+import ImpactBadge from '../ImpactBadge.astro';
+import { getStrings } from '../../i18n';
+
+interface Props {
+  rows: VerifierRow[];
+  links: ReadonlyMap<string, VerifierLinks>;
+}
+const { rows, links } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const e = t.overview.explainer;
+
+const picks: VerifierRow[] = archetypes(rows);
+const unaffected = rows.find((r) => r.impact === 'unaffected');
+if (unaffected) picks.push(unaffected);
+const impactsShown = new Set<Impact>(picks.map((r) => r.impact));
+---
+
+<div class="explainer">
+  {
+    picks.length === 0 ? (
+      <p class="muted">{e.none}</p>
+    ) : (
+      <ol class:list={['arches', `n-${picks.length}`]}>
+        {picks.map((r) => (
+          <li class={`arch impact-${r.impact}`}>
+            <div class="arch-head">
+              <ImpactBadge impact={r.impact} size="lg" />
+            </div>
+            <p class="arch-def">{t.impacts[r.impact].long}</p>
+            <div class="arch-stack">
+              <Stack row={r} links={links} compact />
+            </div>
+            <p class="arch-eg">
+              <a href={`/projects/${r.project.id}/#${r.verifier.id}`}>{e.exampleOf(r.project.name)}</a>
+            </p>
+          </li>
+        ))}
+      </ol>
+    )
+  }
+
+  {
+    picks.length > 0 && (
+      <div class="foot">
+        <StackLegend />
+      </div>
+    )
+  }
+  {
+    IMPACTS.filter((impact) => !impactsShown.has(impact)).map((impact) => (
+      <p class="unshown">
+        <ImpactBadge impact={impact} size="sm" /> {t.impacts[impact].long}
+      </p>
+    ))
+  }
+</div>
+
+<style>
+  .explainer {
+    display: grid;
+    gap: 22px;
+  }
+  .arches {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+    gap: 18px;
+  }
+  .arches.n-1 {
+    --n: 1;
+    max-width: 420px;
+  }
+  .arches.n-2 {
+    --n: 2;
+  }
+  .arches.n-4 {
+    --n: 2;
+  }
+  .arch {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 16px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--impact-color, var(--line));
+  }
+  .impact-direct {
+    --impact-color: var(--impact-direct);
+  }
+  .impact-guarded {
+    --impact-color: var(--impact-guarded);
+  }
+  .impact-unaffected {
+    --impact-color: var(--impact-unaffected);
+  }
+  .arch-def {
+    font-size: 0.9375rem;
+    color: var(--text-2);
+    min-height: 2.6em;
+  }
+  .arch-stack {
+    margin-top: auto;
+    padding-top: 6px;
+  }
+  .arch-eg {
+    font-size: 0.8125rem;
+  }
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    font-size: 0.875rem;
+  }
+  .unshown {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    font-size: 0.9375rem;
+    color: var(--text-2);
+  }
+  @media (max-width: 860px) {
+    .arches,
+    .arches.n-2,
+    .arches.n-4 {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(268px, 82%);
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      padding-bottom: 8px;
+      margin-inline: calc(-1 * var(--panel-pad, 0px));
+      padding-inline: var(--panel-pad, 0px);
+      scroll-padding-inline: var(--panel-pad, 0px);
+    }
+    .arch {
+      scroll-snap-align: start;
+    }
+  }
+</style>

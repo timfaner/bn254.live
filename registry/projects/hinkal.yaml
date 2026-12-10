@@ -1,0 +1,104 @@
+id: hinkal
+name: Hinkal
+category: privacy
+website: https://hinkal.io
+description: >-
+  Shielded ledger for ERC-20 tokens and ETH with private transfers and swaps,
+  on Ethereum and other chains, operated by Hinkal.
+verifiers:
+  - id: pool-verifier
+    name: Shielded pool verifier
+    curve: bn254
+    usage: privacy-proof
+    impact: direct
+    summary: >-
+      The Hinkal contract, which holds all shielded funds, spends notes and
+      pays out withdrawals against Groth16 proofs over BN254 from 15 circuits.
+    impactRationale: >-
+      A valid proof is the only on-chain check on a spend. ETHBEAT reports the
+      Hinkal contract itself cannot be upgraded and lists no pause or
+      withdrawal delay; a 2/3 Safe can replace verifiers only through a 6-hour
+      timelock, which is a recovery path, not a check a forged proof must
+      pass.
+    loss:
+      summary: >-
+        Funds held in the Hinkal contract, which holds all shielded funds, on
+        the chains DefiLlama tracks.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: sole-gate
+    proofSystem: groth16
+    trustedSetup: hinkal
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x2cd65aC8E4bF2Ac3d21fDb0b9330CF6233b1Ca4d"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x54828b631Df9F0D804b1A316d8cEBcF1773b4484"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x637b83147535231a4488d472490226dF69AB0408"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x64489e6F9C2b0767d7b57CD4c896EcAa4E98eA61"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x6Fc16639da7bd937E283eE8d460D4DbB57fBAB79"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x7DEDDE9C37c81a6d30D3934933b73B8E42DeB14D"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x843cA657cE751A0B5aD601deC214953e9E7E155F"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x846D2B3b5cc5B6AA94a0b4ca9814EA2a353570a9"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xA8d3E41A1531dC002B51F00afdC6FAFe7BD5cAB7"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xb1c3C21f4DCc7d95B3D514f4Fd5A70C89016dE8c"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xc0291cCc4e8E86C88106B4ABb194812C7191fc4A"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xC3681c62468784b49BbdACe3bF5E50ED1b0163b0"
+        label: Hinkal verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0xCE6A76b544d7CcbD2dD5F649479304866810541E"
+        label: Hinkal verifier (listed by ETHBEAT)
+    mitigations: []
+    nonDefences: []
+    upgradeability: timelocked-upgradeable
+    migration:
+      stage: acknowledged
+      note: >-
+        Hinkal said it is already working on moving the protocol off BN254 to a
+        stronger proving system, without naming one or giving a date. Separately,
+        ETHBEAT notes each circuit's phase 2 trusted setup has a single
+        contribution, so whoever made it could already forge proofs.
+      updatedAt: 2026-12-06
+    exposure:
+      source: defillama
+      key: hinkal
+      note: >-
+        DefiLlama TVL across the chains it tracks for Hinkal (Ethereum,
+        Arbitrum, Base, Polygon, Optimism, BNB Chain, Robinhood Chain and
+        others, including non-EVM chains whose verifiers are not covered here).
+        DefiLlama publishes no methodology for this listing.
+    evidence:
+      - title: ETHBEAT, Hinkal (risks, governance, trusted setup)
+        url: https://ethbeat.org/privacy/projects/hinkal
+      - title: ETHBEAT ZK catalog, Hinkal verifiers
+        url: https://ethbeat.org/zk-catalog/hinkal
+      - title: Hinkal statement on BN254
+        url: https://x.com/hinkal_protocol/status/2129675455779438687
+        date: 2026-12-06

@@ -1,0 +1,102 @@
+id: mantle
+name: Mantle
+category: rollup
+website: https://mantle.xyz/
+description: >-
+  OP Stack L2 that settles with OP Succinct validity proofs (SP1) on Ethereum
+  and can fall back to an optimistic mode. Stage 0 on ETHBEAT.
+verifiers:
+  - id: op-succinct-verifier
+    name: OP Succinct verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      State roots are proven with SP1; the final step wraps the proof in PLONK
+      over BN254 (Aztec Ignition SRS), verified on Ethereum through the
+      SP1VerifierGateway.
+    impactRationale: >-
+      Only whitelisted proposers can publish state roots (ETHBEAT; Mantle says a
+      forged proof "can't simply be posted onchain"), and proven roots wait 12
+      hours before they can be used for withdrawals. In that window the 3/7
+      engineering multisig can delete proposed roots and pause withdrawals. A
+      forgery also needs a proposer key or has to go unnoticed for 12 hours.
+    loss:
+      summary: Tokens held on Ethereum in Mantle's canonical bridge.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: sole-gate
+    proofSystem: plonk
+    trustedSetup: aztec-ignition
+    uses:
+      - succinct-sp1
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0xc3c6dDDAc8829b233Dc6536Ec024775a57b0AF2A"
+        label: SP1Verifier, SP1 Hypercube PLONK (listed by ETHBEAT)
+    mitigations:
+      - type: permissioned-prover
+        note: Only whitelisted proposers can submit state roots.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: exit-delay
+        note: >-
+          12-hour finalisation period on proven state roots. Mantle says it is
+          extending the L1 withdrawal window, with details once live.
+        actsBeforeLoss: true
+      - type: pausable
+        note: >-
+          MantleEngineeringMultisig (3/7) can delete proposed state roots and
+          pause withdrawals.
+        actsBeforeLoss: true
+      - type: other
+        label: Optimistic fallback
+        note: >-
+          Mantle can switch to an optimistic mode that does not use BN254
+          verification; the same multisig toggles it.
+        independentOfCurve: true
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          State roots are proven with SP1, whose core proof system is
+          STARK-based, but only the final PLONK proof over BN254 is checked on
+          Ethereum, so the inner proof does not stop a forged one.
+    precondition: A forgery also needs a proposer key or has to go unnoticed for 12 hours.
+    upgradeability: upgradeable
+    migration:
+      stage: plan-announced
+      target: proof path without elliptic curves, with Succinct
+      note: >-
+        Mantle's post-quantum roadmap (2026-12-03) builds its proof upgrade on
+        Succinct. After the advisory Mantle said it is accelerating that roadmap
+        with Succinct and extending the L1 withdrawal window. No date given.
+      updatedAt: 2026-12-08
+    exposure:
+      source: l2beat
+      key: mantle
+      note: >-
+        ETHBEAT canonically bridged value: tokens held on Ethereum in Mantle's
+        canonical bridge (ETH in the OptimismPortal, ERC-20s in the
+        L1StandardBridge). About $370M on 2026-12-09, including about $89M of
+        MNT, Mantle's own and gas token, held in the escrow; ETH is about $199M.
+        Natively minted and externally bridged tokens (about $504M) are
+        excluded.
+    evidence:
+      - title: ETHBEAT, Mantle (state validation, permissions)
+        url: https://ethbeat.org/layer2s/projects/mantle
+      - title: ETHBEAT ZK catalog, SP1 Hypercube verifiers
+        url: https://ethbeat.org/zk-catalog/sp1hypercube
+      - title: Mantle, post-quantum roadmap (X article)
+        url: https://x.com/Mantle_Official/status/2128505666126147973
+        date: 2026-12-03
+      - title: Mantle statement on BN254 (thread)
+        url: https://x.com/Mantle_Official/status/2129916386462069002
+        date: 2026-12-07
+      - title: Mantle on its post-quantum plan after the advisory
+        url: https://x.com/Mantle_Official/status/2130324047867384097
+        date: 2026-12-08

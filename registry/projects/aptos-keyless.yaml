@@ -1,0 +1,110 @@
+id: aptos-keyless
+name: Aptos Keyless
+category: login
+website: https://aptos.dev/build/guides/aptos-keyless/how-keyless-works
+description: >-
+  Aptos accounts controlled by an OpenID login (Google, Apple and others)
+  instead of a secret key. Transactions carry a Groth16 proof over BN254 and a
+  signature by a short-lived ephemeral key. Federated Keyless, where an app
+  manages its own provider keys, and Petra Web's social login use the same
+  check and are not recorded separately.
+verifiers:
+  - id: keyless-authenticator
+    name: Keyless authenticator
+    curve: bn254
+    usage: login-proof
+    impact: guarded
+    summary: >-
+      Aptos validators check each Keyless transaction before executing it: a
+      Groth16 proof over BN254 that links the account's identity commitment,
+      the ephemeral public key and the provider's signed token, and the
+      ephemeral key's signature and expiry. While a training-wheels key is set
+      in the on-chain Keyless configuration, they also require an Ed25519
+      signature by that key over the proof and its public inputs. The
+      verifying key comes from one of two circuit-specific ceremonies; which
+      one was not verified.
+    impactRationale: >-
+      As on Sui, the ephemeral signature does not protect the account on its
+      own, because the proof is what ties the ephemeral key to the account.
+      The training-wheels signature does not use BN254 and is checked before
+      the transaction executes, so a forged proof also needs that key. This
+      holds only for the configuration read: the mainnet configuration held a
+      training-wheels key at ledger versions 8,434,851,884, 8,435,492,308 and
+      8,440,426,225 (all 2026-12-09), and Aptos governance can remove or
+      replace it.
+    loss:
+      summary: >-
+        Control of Aptos accounts that use Keyless, and the assets they hold.
+      kind: account-control
+      owner: user-accounts
+    location: chain-native
+    checks: proof
+    submitter: anyone
+    status: live
+    proofRole: all-of
+    proofSystem: groth16
+    uses: []
+    dependsOn: []
+    contracts: []
+    mitigations:
+      - type: co-signature
+        label: Training-wheels signature
+        note: >-
+          While training_wheels_pubkey is set in
+          0x1::keyless_account::Configuration, validators reject a Keyless
+          proof without a valid Ed25519 signature by that key over the proof
+          and its public inputs hash. AIP-61 and AIP-75 describe the key as
+          held by the prover service, which signs only after checking that the
+          relation holds. Who operates the key today, and what happens if the
+          service fails, were not verified.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: other
+        label: Ephemeral signature
+        note: >-
+          Each transaction must be signed by the ephemeral key. The key is tied
+          to the account only by the BN254 proof, so a forger can supply a key
+          of their own.
+        independentOfCurve: false
+        actsBeforeLoss: true
+    nonDefences: []
+    precondition: >-
+      A forged proof also needs a signature by the training-wheels key, as long
+      as governance keeps the key set. The attacker also needs the account's
+      Keyless public key inputs, which a public address alone does not reveal.
+    upgradeability: upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        No public plan to move Keyless off BN254 was found in the Keyless
+        documentation, the mainnet configuration or the ceremony page; whether
+        Aptos has responded elsewhere was not checked. Aptos governance can
+        replace the verifying key and the Keyless configuration, including the
+        training-wheels key; its delay and emergency powers were not
+        established.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        Aptos does not report balances by authentication method, so the value
+        held in Keyless accounts is not known and no figure is tracked.
+    evidence:
+      - title: Aptos mainnet Keyless configuration at ledger version 8,435,492,308 (training_wheels_pubkey set)
+        url: https://api.mainnet.aptoslabs.com/v1/accounts/0x1/resource/0x1::keyless_account::Configuration?ledger_version=8435492308
+        date: 2026-12-09
+      - title: Aptos mainnet Keyless configuration at ledger version 8,434,851,884
+        url: https://api.mainnet.aptoslabs.com/v1/accounts/0x1/resource/0x1%3A%3Akeyless_account%3A%3AConfiguration?ledger_version=8434851884
+        date: 2026-12-09
+      - title: Aptos mainnet Keyless configuration at ledger version 8,440,426,225
+        url: https://api.mainnet.aptoslabs.com/v1/accounts/0x1/resource/0x1::keyless_account::Configuration?ledger_version=8440426225
+        date: 2026-12-09
+      - title: aptos-keyless-validation, training-wheels signature check before the Groth16 check
+        url: https://github.com/aptos-labs/aptos-core/blob/d87c053275d7a2e831caad95dbf8ec7b4b7cf5d4/aptos-move/aptos-keyless-validation/src/lib.rs#L366-L389
+      - title: keyless_account.move, training-wheels key updated by the framework (governance) signer
+        url: https://github.com/aptos-labs/aptos-core/blob/d87c053275d7a2e831caad95dbf8ec7b4b7cf5d4/aptos-move/framework/aptos-framework/sources/keyless_account.move#L365
+      - title: AIP-61, Keyless accounts (training wheels)
+        url: https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-061-keyless-accounts.md#training-wheels
+      - title: AIP-75, prover service for Keyless accounts
+        url: https://github.com/aptos-foundation/AIPs/blob/main/aips/aip-075-prover-service-for-keyless-accounts.md
+      - title: Aptos, Keyless trusted setup ceremonies
+        url: https://aptos.guide/build/guides/aptos-keyless/other

@@ -1,0 +1,115 @@
+id: cronos-zkevm
+name: Cronos zkEVM
+category: rollup
+description: >-
+  Validium on Ethereum built on the ZK Stack, ZKsync's chain framework: state
+  is proven on Ethereum, but transaction data is kept off Ethereum. It
+  settles through the same verifier contracts as ZKsync Era. The chain is
+  sunsetting; withdrawals through the official bridge are open until
+  2027-06-03 (ETHBEAT).
+verifiers:
+  - id: l1-verifier
+    name: L1 verifier
+    curve: bn254
+    usage: rollup-state-proof
+    impact: guarded
+    summary: >-
+      Batches are proven with the Boojum STARK, wrapped in a PLONK or FFLONK
+      proof over BN254 (Aztec Ignition SRS), and checked on Ethereum by the
+      verifier contracts that ZKsync Era also uses. A batch proof on
+      2026-12-09 (Ethereum block 26,591,783), during the sunset, went through
+      the FFLONK verifier.
+    impactRationale: >-
+      Only whitelisted validators can commit, prove and execute batches
+      (ETHBEAT), so an attacker also needs a validator key. The allowlist does
+      not stop a validator itself, or anyone holding a stolen validator key.
+      Priority Mode, which would let anyone settle batches, needs a permanent
+      rollup; Cronos zkEVM is a validium. Batches execute 1 day after they are
+      committed and the Security Council can freeze ZK Stack chains, but that
+      only helps if someone notices an invalid batch in time, so it is not
+      counted.
+    loss:
+      summary: >-
+        Cronos zkEVM's share of the tokens bridged from Ethereum through the
+        ZK Stack shared bridge.
+      kind: custody-funds
+      owner: project-custody
+    location: evm-contract
+    checks: proof
+    submitter: allowlist
+    status: live
+    proofRole: any-of
+    proofSystem: plonk, fflonk (wrapping Boojum)
+    trustedSetup: aztec-ignition
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x5D5d33B16D9e79d9d9b8196ec760e70a31A44711"
+        label: EraDualVerifier v33, routes each proof to the PLONK or FFLONK verifier (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x71ef07eB0BaFE5342f7d9513Fe7A544Dc90B8001"
+        label: EraVerifierPlonk v33, shared with ZKsync Era (listed by ETHBEAT)
+      - chain: ethereum
+        address: "0x870C0A2bd4f253dd867b2239a0d8d86f87D64128"
+        label: EraVerifierFflonk v33, shared with ZKsync Era (listed by ETHBEAT)
+    mitigations:
+      - type: permissioned-prover
+        note: >-
+          Only whitelisted validators, acting through the ValidatorTimelock,
+          can commit, prove and execute batches. It does not stop a validator,
+          or a stolen validator key.
+        independentOfCurve: true
+        actsBeforeLoss: true
+      - type: exit-delay
+        note: >-
+          Batches execute 1 day after they are committed (raised from 3 hours
+          by the chain admin, ETHBEAT). A delay alone does not stop a loss.
+        independentOfCurve: true
+      - type: security-council
+        note: >-
+          The Security Council can freeze the chains of the shared
+          ChainTypeManager for 12 hours (soft freeze) or 7 days (hard freeze).
+          Whether it would act within the execution delay was not assessed.
+        independentOfCurve: true
+    nonDefences:
+      - type: inner-stark
+        note: >-
+          Batches are proven with the Boojum STARK, but only the PLONK or
+          FFLONK wrapper over BN254 is checked on Ethereum, so the inner proof
+          does not stop a forged one.
+    precondition: An attacker also needs a validator key.
+    upgradeability: timelocked-upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        Matter Labs plans Airbender Prime, a hash-based proof that every batch
+        of an upgraded ZK Stack chain must pass alongside the BN254 proof, to
+        be built and proposed by the end of 2026. Whether Cronos zkEVM
+        upgrades before it shuts down is not known; the batch proved on
+        2026-12-09 still used the BN254 verifier. Shared ZK Stack upgrades
+        wait 5 to 9 days, or none through the Emergency Upgrade Board
+        (ETHBEAT).
+      updatedAt: 2026-12-09
+    exposure:
+      source: l2beat
+      key: cronoszkevm
+      note: >-
+        ETHBEAT canonically bridged value: Cronos zkEVM's share of the tokens
+        bridged from Ethereum through the ZK Stack shared bridge. About $6.3M
+        on 2026-12-09, of which about $4.9M is zkCRO, which ETHBEAT lists as
+        the project's own token; ETH is about $0.45M. Externally bridged
+        tokens (about $1.2M) are excluded.
+    evidence:
+      - title: ETHBEAT, Cronos zkEVM (state validation, permissions, upgrades, sunset)
+        url: https://ethbeat.org/layer2s/projects/cronoszkevm
+      - title: ETHBEAT ZK catalog, Boojum verifiers and trusted setup
+        url: https://ethbeat.org/zk-catalog/boojum
+      - title: Cronos zkEVM batch proof on Ethereum (block 26,591,783) through EraVerifierFflonk
+        url: https://etherscan.io/tx/0xbb1e993f6fa63b7a12faa08dcd7a71bccd38e199dca1340070f3419028366b25
+        date: 2026-12-09
+      - title: Cronos, Cronos zkEVM sunset announcement
+        url: https://x.com/CronosNetwork/status/2062006553595785239
+      - title: ZKsync, Beyond BN254 with Airbender Prime
+        url: https://www.zksync.io/blog/beyond-bn254-airbender-prime
+        date: 2026-12-08

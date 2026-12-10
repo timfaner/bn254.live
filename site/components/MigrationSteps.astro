@@ -1,0 +1,143 @@
+---
+/**
+ * Seven-step migration indicator with the stage name. Immutable deployments
+ * cannot migrate, so they get a plain statement instead of a progress bar.
+ * An unknown stage is on no step: every segment is drawn as a dashed outline.
+ */
+import { MIGRATION_STAGES, type MigrationStage } from '@schema/registry';
+import { stageIndex } from '@lib/aggregate';
+import { getStrings } from '../i18n';
+
+interface Props {
+  stage: MigrationStage;
+  immutable?: boolean;
+  /** Show the stage name under the bar (screen readers always get it). */
+  label?: boolean;
+  /** One line: a thin, short bar with the stage name beside it (for lists). */
+  inline?: boolean;
+}
+const { stage, immutable = false, label = true, inline = false } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const index = stageIndex(stage);
+const last = MIGRATION_STAGES.length - 1;
+const state = index === -1 ? 'unknown' : index === last ? 'complete' : index === 0 ? 'none' : 'progress';
+---
+
+{
+  immutable ? (
+    <span class:list={['immutable', { inline }]} title={t.table.immutableTitle}>
+      <svg viewBox="0 0 16 16" width={inline ? 12 : 14} height={inline ? 12 : 14} aria-hidden="true" focusable="false">
+        <rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />
+        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6" />
+      </svg>
+      <span>{t.table.immutable}</span>
+    </span>
+  ) : (
+    <span class:list={['steps', state, { inline }]} title={t.stages[stage].def}>
+      <span class="bar" aria-hidden="true">
+        {MIGRATION_STAGES.map((_, i) => (
+          <span class:list={['seg', { on: i <= index }]} />
+        ))}
+      </span>
+      <span class:list={['label', { 'sr-only': !label }]}>
+        {index >= 0 && <span class="sr-only">{t.migration.stepOf(index + 1, MIGRATION_STAGES.length)}: </span>}
+        {t.stages[stage].name}
+      </span>
+    </span>
+  )
+}
+
+<style>
+  .steps {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  .bar {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+    width: 84px;
+  }
+  .seg {
+    height: 6px;
+    border-radius: 1px;
+    background: var(--track);
+  }
+  .seg.on {
+    background: var(--text-2);
+  }
+  .none .seg.on {
+    background: var(--accent);
+  }
+  .complete .seg.on {
+    background: var(--ok);
+  }
+  /* Unknown: on no step, so every segment is drawn as a dashed outline. */
+  .unknown .seg {
+    background: none;
+    border: 1px dashed var(--muted);
+  }
+  .unknown .label {
+    font-style: italic;
+  }
+  .label {
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .complete .label {
+    color: var(--ok);
+    font-weight: 650;
+  }
+  .immutable {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--text-2);
+  }
+  .immutable svg {
+    flex: none;
+    color: var(--muted);
+  }
+  /* Inline: one line, the bar thin and short, colour only at the ends. */
+  .steps.inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .inline .bar {
+    width: 42px;
+    gap: 1.5px;
+  }
+  .inline .seg {
+    height: 4px;
+  }
+  .inline.progress .seg.on {
+    background: var(--muted);
+  }
+  .inline .label {
+    font-size: 0.8125rem;
+  }
+  .immutable.inline {
+    gap: 8px;
+    font-weight: 450;
+  }
+  /* The lock sits centred in the bar's width so stage names line up. */
+  .immutable.inline svg {
+    width: var(--steps-lock, 42px);
+  }
+  @media (forced-colors: active) {
+    .seg {
+      border: 1px solid CanvasText;
+    }
+    .seg.on {
+      background: CanvasText;
+    }
+  }
+</style>

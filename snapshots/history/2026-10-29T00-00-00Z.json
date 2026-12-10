@@ -1,0 +1,95 @@
+{
+  "backfilled": true,
+  "collectors": {
+    "defillama": {
+      "count": 6,
+      "ok": true
+    },
+    "l2beat": {
+      "count": 7,
+      "ok": true
+    }
+  },
+  "exposures": {
+    "aztec/zk-money-portals": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 48946
+    },
+    "base/sp1-zk-proof": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 2807923272.106885
+    },
+    "hinkal/pool-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 67401
+    },
+    "lighter/rollup-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 1038425183.859375
+    },
+    "linea/l1-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 119224937.79471779
+    },
+    "mantle/op-succinct-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 629159989.8186982
+    },
+    "privacy-pools/v1-pool-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 9065071
+    },
+    "privacy-pools/v2-pool-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 452964
+    },
+    "railgun/pool-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 112310165
+    },
+    "scroll/l1-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 31895236.598044872
+    },
+    "taiko/zk-proof-verifiers": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 11807049.606241107
+    },
+    "tornado-cash/pool-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 815709129
+    },
+    "zksync-era/l1-verifier": {
+      "asOf": "2026-10-29T00:00:00Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 109042532.75502238
+    }
+  },
+  "takenAt": "2026-10-29T00:00:00Z",
+  "version": 1
+}

@@ -1,0 +1,295 @@
+---
+/**
+ * Count and value share at each of the seven migration stages (counted verifiers).
+ * `summary` (the overview) draws it as a panel titled with its conclusion
+ * and one bar of value by stage, with a link to the projects page; the full
+ * ladder is on the projects page.
+ */
+import type { VerifierRow, MigrationSummary } from '@lib/aggregate';
+import { getStrings } from '../i18n';
+import { percent } from '../utils/format';
+
+interface Props {
+  migration: MigrationSummary;
+  /** Counted rows, to say why a stage has no figure. */
+  rows: VerifierRow[];
+  summary?: boolean;
+}
+const { migration, rows, summary = false } = Astro.props;
+const untrackedOnly = (index: number) =>
+  rows.filter((r) => r.counted && r.stageIndex === index).every((r) => r.status === 'untracked');
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const m = t.migration;
+const n = migration.stages.length;
+// The overview's bar: stages holding value, then value with no known stage.
+const segments = [
+  ...migration.stages
+    .filter((s) => s.readings > 0 && (s.usdShare ?? 0) > 0)
+    .map((s) => ({ key: `s${s.index}`, name: t.stages[s.stage].name, step: s.index + 1, share: s.usdShare!, done: s.index === n - 1 })),
+  ...(migration.unknown.readings > 0 && (migration.unknown.usdShare ?? 0) > 0
+    ? [{ key: 'unknown', name: m.unknownStage, step: null, share: migration.unknown.usdShare!, done: false }]
+    : []),
+];
+---
+
+<section
+  class:list={summary ? ['panel', 'in-panel'] : ['section', 'wrap']}
+  id="migration"
+  aria-labelledby="migration-title"
+>
+  {
+    summary ? (
+      <div class="panel-head">
+        <div>
+          <h2 id="migration-title">{m.summaryTitle(migration.completed.count, percent(migration.completed.usdShare, L))}</h2>
+          <p class="panel-lead">
+            {m.rule} <a href="/methodology/#stages">{m.stagesLink}</a>
+          </p>
+        </div>
+        <a href="/projects/#verifiers">{m.projectsLink}</a>
+      </div>
+    ) : (
+      <div class="section-head">
+        <h2 id="migration-title">{m.title}</h2>
+        <p>
+          {m.intro} {m.rule} <a href="/methodology/#stages">{m.stagesLink}</a>
+        </p>
+      </div>
+    )
+  }
+
+  {
+    summary ? (
+      <div class="bar-wrap">
+        <div class="bar" aria-hidden="true">
+          {segments.map((g) => (
+            <span
+              class:list={['seg', g.key, { done: g.done, unknown: g.step === null }]}
+              style={`flex-grow: ${g.share}`}
+              title={`${g.name}: ${percent(g.share, L)}`}
+            />
+          ))}
+        </div>
+        <ul class="bar-legend">
+          {segments.map((g) => (
+            <li>
+              <span class:list={['swatch', g.key, { done: g.done, unknown: g.step === null }]} aria-hidden="true" />
+              {g.step !== null && <span class="muted num">{m.stepOf(g.step, n)}:</span>}
+              <span class="name">{g.name}</span>
+              <span class="num">{m.ofValue(percent(g.share, L))}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : (
+  <ol class="ladder">
+    {
+      migration.stages.map((s) => (
+        <li class:list={['stage', { empty: s.count === 0, done: s.index === n - 1 }]}>
+          <span class="step num">{s.index + 1}</span>
+          <span class="name">{t.stages[s.stage].name}</span>
+          <span class="count num">{m.deps(s.count)}</span>
+          <span class="share num">
+            {s.count === 0
+              ? '\u00a0'
+              : s.readings === 0
+                ? m.valueMissing(untrackedOnly(s.index))
+                : m.ofValue(percent(s.usdShare, L))}
+          </span>
+        </li>
+      ))
+    }
+  </ol>
+    )
+  }
+
+  {
+    !summary && migration.unknown.count > 0 && (
+      <p class="immutable-note">{m.unknownNote(
+          migration.unknown.count,
+          migration.unknown.readings > 0 ? percent(migration.unknown.usdShare, L) : null,
+        )}</p>
+    )
+  }
+
+  {
+    migration.immutable.count > 0 && (
+      <p class="immutable-note">{m.immutableNote(
+          migration.immutable.count,
+          migration.immutable.readings > 0 ? percent(migration.immutable.usdShare, L) : null,
+        )}</p>
+    )
+  }
+</section>
+
+<style>
+  .bar {
+    display: flex;
+    height: 14px;
+    gap: 2px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--track);
+  }
+  .seg,
+  .swatch {
+    background: var(--text-2);
+  }
+  .seg.s0,
+  .swatch.s0 {
+    background: var(--accent);
+  }
+  .seg.s1,
+  .swatch.s1 {
+    background: color-mix(in srgb, var(--accent) 55%, var(--text-2));
+  }
+  .seg.done,
+  .swatch.done {
+    background: var(--ok);
+  }
+  .seg.unknown,
+  .swatch.unknown {
+    background: var(--line-strong);
+  }
+  .bar-legend {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    font-size: 0.9375rem;
+  }
+  .bar-legend li > * + * {
+    margin-left: 6px;
+  }
+  .bar-legend .num {
+    white-space: nowrap;
+  }
+  .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+  .bar-legend .name {
+    font-weight: 650;
+  }
+  .ladder {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .stage {
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    gap: 2px;
+    padding: 12px 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--text-2);
+    border-radius: var(--radius);
+    min-height: 128px;
+  }
+  .in-panel .stage {
+    background: var(--bg);
+  }
+  .stage:first-child {
+    border-top-color: var(--accent);
+  }
+  .stage.done {
+    border-top-color: var(--ok);
+  }
+  .stage.empty {
+    border-top-color: var(--track);
+  }
+  .step {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .name {
+    font-weight: 700;
+    font-size: 0.9375rem;
+    line-height: 1.2;
+  }
+  .count {
+    align-self: end;
+    margin-top: 10px;
+    font-size: 1.125rem;
+    font-weight: 750;
+  }
+  .share {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .empty .name,
+  .empty .count {
+    color: var(--muted);
+  }
+  .done .name {
+    color: var(--ok);
+  }
+  .immutable-note {
+    margin-top: 12px;
+    font-size: 0.9375rem;
+    color: var(--text-2);
+    max-width: 80ch;
+  }
+
+  @media (max-width: 1000px) {
+    .ladder {
+      grid-template-columns: 1fr;
+      gap: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+    }
+    .stage {
+      grid-template-columns: 2rem 1fr auto auto;
+      grid-template-rows: auto;
+      align-items: baseline;
+      column-gap: 12px;
+      min-height: 0;
+      border: 0;
+      border-left: 3px solid var(--text-2);
+      border-radius: 0;
+      padding: 10px 14px;
+    }
+    .stage + .stage {
+      border-top: 1px solid var(--line);
+    }
+    .stage:first-child {
+      border-left-color: var(--accent);
+    }
+    .stage.done {
+      border-left-color: var(--ok);
+    }
+    .stage.empty {
+      border-left-color: var(--track);
+    }
+    .count {
+      margin-top: 0;
+      font-size: 0.9375rem;
+      text-align: right;
+    }
+    .share {
+      min-width: 7.5em;
+      text-align: right;
+    }
+  }
+  @media (max-width: 480px) {
+    .stage {
+      grid-template-columns: 1.5rem 1fr auto;
+    }
+    .share {
+      grid-column: 2 / -1;
+      text-align: left;
+      min-width: 0;
+    }
+  }
+</style>

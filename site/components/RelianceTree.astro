@@ -1,0 +1,105 @@
+---
+/**
+ * BN254 -> trusted setup -> shared components -> the verifiers built on
+ * them, on the shared components page. Folds with <details>, so it works
+ * without JS; JS adds expand/collapse all and opens the branches above a
+ * linked node (/components/#setup-<id>, #tree-...).
+ */
+import TreeNodeView from './TreeNode.astro';
+import type { TreeNode } from '@lib/aggregate';
+import { getData } from '../utils/data';
+import { getStrings } from '../i18n';
+import { usdCompact } from '../utils/format';
+import { setupName } from '../utils/names';
+
+const t = getStrings(Astro.currentLocale);
+const tr = t.setups;
+const { tree, dashboard } = getData();
+
+// Where each multi-parent verifier or component is drawn in full, for its
+// references. Keys match TreeNode.astro.
+const drawnUnder = new Map<string, string>();
+const walk = (node: TreeNode, parent: string) => {
+  if (node.row && !node.ref) drawnUnder.set(node.row.key, parent);
+  if (node.component && !node.ref) drawnUnder.set(`component:${node.component.id}`, parent);
+  const here = node.row
+    ? `${node.row.project.name} · ${node.row.verifier.name}`
+    : node.component
+      ? node.component.name
+      : node.kind === 'setup'
+      ? node.id
+        ? setupName(node.id)
+        : tr.noSetup
+      : t.curves[dashboard.curve];
+  for (const child of node.children) walk(child, here);
+};
+walk(tree, t.curves[dashboard.curve]);
+---
+
+{
+  dashboard.rows.length === 0 ? (
+    <p class="muted">{tr.empty}</p>
+  ) : (
+    <>
+      <div class="bar">
+        <p class="caption">{tr.caption(usdCompact(tree.usd, t.locale), tree.count)}</p>
+        <div class="buttons" data-tree-controls hidden>
+          <button type="button" class="btn" data-tree="open">
+            {tr.expandAll}
+          </button>
+          <button type="button" class="btn" data-tree="close">
+            {tr.collapseAll}
+          </button>
+        </div>
+      </div>
+      <div data-tree-root>
+        <TreeNodeView node={tree} depth={0} drawnUnder={drawnUnder} curveName={t.curves[dashboard.curve]} />
+      </div>
+    </>
+  )
+}
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-tree-root]');
+  const controls = document.querySelector<HTMLElement>('[data-tree-controls]');
+  if (root && controls) {
+    controls.hidden = false;
+    controls.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-tree]');
+      if (!button) return;
+      const open = button.dataset.tree === 'open';
+      for (const d of root.querySelectorAll('details')) d.open = open;
+      // Keep the root open so the tree never vanishes entirely.
+      root.querySelector('details')?.setAttribute('open', '');
+    });
+    // Following a link to a node opens the branches above it.
+    const reveal = () => {
+      const el = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      if (!el || !root.contains(el)) return;
+      for (let d = el.parentElement?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+      if (el instanceof HTMLDetailsElement) el.open = true;
+    };
+    reveal();
+    window.addEventListener('hashchange', reveal);
+  }
+</script>
+
+<style>
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 12px 24px;
+    margin-bottom: 12px;
+  }
+  .caption {
+    max-width: 80ch;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .buttons {
+    display: flex;
+    gap: 8px;
+  }
+</style>

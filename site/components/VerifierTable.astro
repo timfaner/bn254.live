@@ -1,0 +1,213 @@
+---
+/**
+ * A table of verifiers, one compact row each linking to its project page,
+ * with one column per question (VerifierRow). The projects page shows every
+ * counted verifier with filter and sort controls, and the verifiers not
+ * counted below it without controls.
+ * Server-rendered in the given order; a small script adds filtering and
+ * sorting and widens each row's link to the whole row. Without JS the table
+ * is complete.
+ */
+import type { VerifierRow as Row, VerifierLinks } from '@lib/aggregate';
+import { IMPACTS, USAGES } from '@lib/aggregate';
+import { MIGRATION_STAGES, MIGRATION_STAGE_UNKNOWN } from '@schema/registry';
+import VerifierRow from './VerifierRow.astro';
+import { getStrings } from '../i18n';
+import '../styles/table.css';
+
+interface Props {
+  rows: Row[];
+  links: ReadonlyMap<string, VerifierLinks>;
+  /** Headline total, for each row's share bar. */
+  total: number | null;
+  /** Accessible name of the table. */
+  caption: string;
+  /** Filter and sort controls. */
+  controls?: boolean;
+  /** Inside a panel: no border of its own. */
+  embedded?: boolean;
+}
+const { rows, links, total, caption, controls = true, embedded = false } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const tt = t.table;
+const q = t.questions;
+
+// Filter options list only values that occur, in their canonical order.
+const impacts = IMPACTS.filter((i) => rows.some((r) => r.impact === i));
+const usages = USAGES.filter((u) => rows.some((r) => r.verifier.usage === u));
+const categories = Object.keys(t.categories).filter((c) =>
+  rows.some((r) => r.project.category === c),
+) as (keyof typeof t.categories)[];
+// The unknown stage (index -1) is on no step of the ladder; it is listed last.
+const stages = [
+  ...MIGRATION_STAGES.map((stage, index) => ({ stage, index })),
+  { stage: MIGRATION_STAGE_UNKNOWN, index: -1 },
+].filter(({ index }) => rows.some((r) => r.stageIndex === index));
+const columns = [
+  ['c-project', tt.col.project],
+  ['c-usd', q.lost.label],
+  ['c-where', q.where.label],
+  ['c-impact', q.way.label],
+  ['c-shared', q.shared.label],
+] as const;
+---
+
+<div class="deps-block" data-deps-section>
+  {
+    rows.length === 0 ? (
+      <p class="muted">{tt.empty}</p>
+    ) : (
+      <>
+        {controls && (
+          <div class="toolbar" role="group" aria-label={tt.controlsLabel} data-controls hidden>
+            <label>
+              <span>{tt.filterImpact}</span>
+              <select data-filter="impact">
+                <option value="">{tt.all}</option>
+                {impacts.map((impact) => (
+                  <option value={impact}>{t.impacts[impact].name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{tt.filterUsage}</span>
+              <select data-filter="usage">
+                <option value="">{tt.all}</option>
+                {usages.map((u) => (
+                  <option value={u}>{t.usages[u].name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{tt.filterCategory}</span>
+              <select data-filter="category">
+                <option value="">{tt.all}</option>
+                {categories.map((c) => (
+                  <option value={c}>{t.categories[c]}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{tt.filterStage}</span>
+              <select data-filter="stage">
+                <option value="">{tt.all}</option>
+                {stages.map(({ stage, index }) => (
+                  <option value={String(index)}>{t.stages[stage].name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{tt.sort}</span>
+              <select data-sort>
+                <option value="default">{tt.sortDefault}</option>
+                <option value="usd">{tt.sortUsd}</option>
+                <option value="name">{tt.sortName}</option>
+                <option value="stage-asc">{tt.sortStageAsc}</option>
+                <option value="stage-desc">{tt.sortStageDesc}</option>
+              </select>
+            </label>
+            <button type="button" class="btn" data-reset>
+              {tt.reset}
+            </button>
+            <p class="count num" aria-live="polite" data-count data-template={tt.showing}></p>
+          </div>
+        )}
+
+        <div class:list={['table-wrap', { embedded }]}>
+          <table class="deps" data-deps>
+            <caption class="sr-only">{caption}</caption>
+            <thead>
+              <tr>
+                {columns.map(([cls, text]) => (
+                  <th scope="col" class={cls}>
+                    {text}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            {rows.map((row, i) => (
+              <VerifierRow row={row} order={i} links={links} total={total} />
+            ))}
+            <tbody class="no-match" data-no-match hidden>
+              <tr>
+                <td colspan={columns.length}>{tt.noMatch}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </>
+    )
+  }
+</div>
+
+<script>
+  type Body = HTMLTableSectionElement;
+
+  for (const section of document.querySelectorAll<HTMLElement>('[data-deps-section]')) {
+    const table = section.querySelector<HTMLTableElement>('table[data-deps]');
+    if (table) init(section, table);
+  }
+
+  function init(section: HTMLElement, table: HTMLTableElement) {
+    const bodies = [...table.querySelectorAll<Body>('tbody.dep')];
+    const noMatch = table.querySelector<Body>('[data-no-match]')!;
+    const controls = section.querySelector<HTMLElement>('[data-controls]');
+    const count = section.querySelector<HTMLElement>('[data-count]');
+    const filters = [...section.querySelectorAll<HTMLSelectElement>('select[data-filter]')];
+    const sort = section.querySelector<HTMLSelectElement>('select[data-sort]');
+
+    // The whole row opens the project page; the name stays the one link for
+    // keyboard and assistive tech, so this only widens the pointer target.
+    // Other links in the row (shared components, setups) keep their own.
+    table.addEventListener('click', (e) => {
+      const target = e.target as Element;
+      if (target.closest('a, button, select') || getSelection()?.toString()) return;
+      const link = target.closest('tbody.dep')?.querySelector<HTMLAnchorElement>('a.project-link');
+      if (!link) return;
+      if (e.metaKey || e.ctrlKey) window.open(link.href, '_blank', 'noopener');
+      else link.click();
+    });
+
+    // ---- filter + sort
+    if (!controls || !sort || !count) return;
+    controls.hidden = false;
+
+    const num = (b: Body, key: string) => Number(b.dataset[key]);
+    const byOrder = (a: Body, b: Body) => num(a, 'order') - num(b, 'order');
+    const comparators: Record<string, (a: Body, b: Body) => number> = {
+      default: byOrder,
+      usd: (a, b) => num(b, 'usd') - num(a, 'usd') || byOrder(a, b),
+      name: (a, b) =>
+        (a.dataset.name ?? '').localeCompare(b.dataset.name ?? '', document.documentElement.lang) ||
+        byOrder(a, b),
+      'stage-asc': (a, b) => num(a, 'stage') - num(b, 'stage') || byOrder(a, b),
+      'stage-desc': (a, b) => num(b, 'stage') - num(a, 'stage') || byOrder(a, b),
+    };
+
+    const apply = () => {
+      const active = filters
+        .filter((f) => f.value !== '')
+        .map((f) => [f.dataset.filter!, f.value] as const);
+      let shown = 0;
+      for (const body of bodies) {
+        const match = active.every(([key, value]) => body.dataset[key] === value);
+        body.hidden = !match;
+        if (match) shown += 1;
+      }
+      const sorted = [...bodies].sort(comparators[sort.value] ?? byOrder);
+      for (const body of sorted) table.insertBefore(body, noMatch);
+      noMatch.hidden = shown > 0;
+      count.textContent = (count.dataset.template ?? '')
+        .replace('{shown}', String(shown))
+        .replace('{total}', String(bodies.length));
+    };
+
+    for (const select of [...filters, sort]) select.addEventListener('change', apply);
+    section.querySelector('[data-reset]')?.addEventListener('click', () => {
+      for (const f of filters) f.value = '';
+      sort.value = 'default';
+      apply();
+    });
+    apply();
+  }
+</script>

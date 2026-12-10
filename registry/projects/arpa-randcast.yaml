@@ -1,0 +1,100 @@
+id: arpa-randcast
+name: ARPA Randcast
+category: randomness
+website: https://www.arpanetwork.io
+description: >-
+  Randcast is ARPA Network's randomness service. Groups of ARPA nodes hold
+  threshold BLS keys over BN254, created by distributed key generation. A
+  group signs each request's seed, and the Adapter contract checks the
+  signature and passes a random number derived from it to the requesting
+  contract. ARPA lists adapters on several networks; only the Ethereum
+  adapter is recorded here.
+verifiers:
+  - id: adapter
+    name: Randcast Adapter
+    curve: bn254
+    usage: bls-signature
+    impact: direct
+    summary: >-
+      The Adapter on Ethereum checks the assigned group's threshold BLS
+      signature over BN254 on the request's seed and block number, and the
+      members' partial signatures, then hands keccak256 of the group
+      signature to the requesting contract as its random number.
+    impactRationale: >-
+      The group signature is unique for a given key and message, so a break
+      does not let an attacker choose the random number. Recovering the
+      group's key does let them compute it as soon as the seed and block are
+      fixed, before the callback. Only the group's committers can submit the
+      signature; that check does not depend on BN254, but it does not stop
+      anyone from computing the result in advance, so it does not count.
+      Several nodes do not help: for a given group and message the check is
+      against one group public key. What an early answer is worth depends on
+      the contract that requested it.
+    loss:
+      summary: >-
+        The unpredictability of Randcast random numbers on Ethereum once a
+        request's seed and block are fixed.
+      kind: randomness
+      owner: downstream-apps
+    location: evm-contract
+    checks: signature
+    submitter: allowlist
+    status: live
+    proofRole: attestation
+    proofSystem: bls-threshold
+    uses: []
+    dependsOn: []
+    contracts:
+      - chain: ethereum
+        address: "0x4363154E1eC107F81239A4F0b1CB3AB5161129Ca"
+        label: Randcast Adapter proxy (ARPA docs)
+    mitigations:
+      - type: submitter-allowlist
+        label: Group committers
+        note: >-
+          Only committers of the group can submit a fulfilment. This does not
+          depend on BN254, but it does not stop anyone from computing the
+          random number in advance, and it does not stop a committer or a
+          stolen committer key.
+        independentOfCurve: true
+        actsBeforeLoss: false
+    nonDefences:
+      - type: threshold-signers
+        note: >-
+          Each group's key is shared among several nodes by distributed key
+          generation (ARPA lists a default minimum threshold of 3 on
+          Ethereum), but for a given group and message the check is against
+          one group public key, so recovering that key is enough. Another
+          group is another key.
+    precondition: >-
+      Predicting a result needs only the assigned group's key. Gaining from it
+      needs a requesting contract where knowing the number early pays.
+    upgradeability: upgradeable
+    migration:
+      stage: unknown
+      note: >-
+        The sources checked do not establish a migration stage. The Adapter
+        is a UUPS proxy whose upgrades need the owner; the owner's delay and
+        emergency path were not established.
+      updatedAt: 2026-12-09
+    exposure:
+      source: none
+      note: >-
+        No figure is tracked. The value of applications that use Randcast on
+        Ethereum is not known (2026-12-09). The Adapter reported four
+        fulfilled requests in total on 2026-12-09.
+    evidence:
+      - title: ARPA docs, Randcast networks and parameters (Ethereum Adapter, minimum threshold)
+        url: https://docs.arpanetwork.io/randcast/supported-networks-and-parameters
+      - title: Randcast Adapter (fulfillRandomness, committer check, upgrade authorisation)
+        url: https://github.com/ARPA-Network/BLS-TSS-Network/blob/1d3d9ba14570bf52ec57dabc356c153d9bb47782/contracts/src/Adapter.sol
+      - title: Randcast BLS library (BN254 pairing precompile)
+        url: https://github.com/ARPA-Network/BLS-TSS-Network/blob/1d3d9ba14570bf52ec57dabc356c153d9bb47782/contracts/src/libraries/BLS.sol
+      - title: Adapter on Etherscan (getRandomnessCount, owner)
+        url: https://etherscan.io/address/0x4363154E1eC107F81239A4F0b1CB3AB5161129Ca#readProxyContract
+      - title: Ethereum transaction, successful fulfillRandomness (block 24,073,210)
+        url: https://etherscan.io/tx/0xb31597ecdd82db0044ccd4df61606c8efd6f25c12bf7dffb5df4428c4e3f7ce7
+      - title: Ethereum transaction, subscription funding (block 26,443,909)
+        url: https://etherscan.io/tx/0x4de7261843d2f9f77b768bfc1c342c27304ca9aa62e5e5ad2cdfe1e39738dcc1
+      - title: Ethereum transaction, ownership transfer (block 26,586,895)
+        url: https://etherscan.io/tx/0x1ac3094b69e304ae2e2cfb0347812ce5c28b828896716273f1bc34277008e907

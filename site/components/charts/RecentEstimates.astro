@@ -1,0 +1,457 @@
+---
+/**
+ * The overview's security estimates: a lead with the latest reviewed
+ * estimate and the lowest claim since, side by side and the same size (an
+ * unreviewed number never stands alone as "the" estimate), then a chart of
+ * the estimates published in a window of weeks. The reviewed estimate is a
+ * solid step line, carried in from before the window when it is older; every
+ * other estimate is a point labelled with its value and an asterisk (not peer
+ * reviewed) that links to its research entry. A dashed line joins those
+ * points in date order, starting on the reviewed line.
+ *
+ * The plot is an SVG stretched to the box; points and labels are HTML
+ * positioned in percent of the width and px of the height. Labels are laid
+ * out twice, for narrow and wide plots (see site/charts/estimates.ts), and a
+ * container query shows the one that fits. No JS.
+ */
+import type { Finding } from '@schema/findings';
+import type { EstimateWindow } from '@lib/findings';
+import { estimateChart, type Estimate } from '../../charts/estimates';
+import { edgeAlign } from '../../charts/labels';
+import { getStrings } from '../../i18n';
+import { date as fmtDate, dayShort } from '../../utils/format';
+
+interface Props {
+  window: EstimateWindow;
+  /** Latest reviewed estimate and the lowest claim since (lib/findings currentEstimates). */
+  reviewed: Finding | null;
+  claimed: Finding | null;
+  weeks: number;
+}
+const { window: win, reviewed, claimed, weeks } = Astro.props;
+const t = getStrings(Astro.currentLocale);
+const L = t.locale;
+const o = t.overview;
+const e = o.estimateChart;
+
+/** Plot height (px) and the SVG's viewBox width. */
+const H = 200;
+const VW = 1000;
+/**
+ * Plot widths (px) each label layout is checked over. The wide one is shown
+ * from a 560px chart (40px of it is the y axis), the narrow one below.
+ */
+const LAYOUTS = { narrow: [200, 1200], wide: [520, 1200] } as const;
+
+const est = (f: Finding): Estimate<Finding> => ({ date: f.date, bits: f.securityBits!, item: f });
+const chart = estimateChart(
+  {
+    from: win.from,
+    to: win.to,
+    carried: win.carried ? est(win.carried) : null,
+    reviewed: win.reviewed.map(est),
+    claims: win.claims.map(est),
+  },
+  {
+    height: H,
+    padTop: 26,
+    padBottom: 8,
+    minSpan: 20,
+    viewWidth: VW,
+    labelHeight: 16,
+    charWidth: 7,
+    labelPad: 4,
+    radius: 5,
+    layouts: LAYOUTS,
+    claimText: e.claim,
+    lineText: e.line,
+  },
+);
+
+const lead = [
+  reviewed && { key: 'reviewed', value: String(reviewed.securityBits), label: o.estimateReviewed, f: reviewed },
+  claimed && {
+    key: 'claimed',
+    value: e.claim(claimed.securityBits!, 1),
+    label: o.estimateClaimed(reviewed !== null),
+    f: claimed,
+  },
+].filter((x): x is { key: string; value: string; label: string; f: Finding } => Boolean(x));
+
+const pct = (fx: number) => +(fx * 100).toFixed(3);
+const px = (v: number) => +v.toFixed(2);
+const pointTitle = (fs: Finding[]) => fs.map((f) => e.point(f.title, fmtDate(f.date, L))).join('; ');
+
+// The figures, newest first: every estimate in the window, and the one carried in.
+const listed = [
+  ...win.claims.map((f) => ({ f, value: e.claim(f.securityBits!, 1), tag: null as string | null })),
+  ...win.reviewed.map((f) => ({ f, value: String(f.securityBits), tag: e.reviewedTag })),
+]
+  .sort((a, b) => b.f.date.localeCompare(a.f.date))
+  .concat(win.carried ? [{ f: win.carried, value: String(win.carried.securityBits), tag: e.carriedTag }] : []);
+---
+
+<div class="re">
+  {
+    lead.length > 0 && (
+      <ul class="re-lead">
+        {lead.map((l) => (
+          <li>
+            <span class="re-v num">{l.value}</span>
+            <span class="re-u">{e.unit}</span>
+            <span class="re-l">
+              <a href={`/research/#${l.f.id}`} title={l.f.title}>{l.label}</a>, <time datetime={l.f.date}>{fmtDate(l.f.date, L)}</time>
+            </span>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  {
+    chart.ticks.length > 0 && (
+      <div class="re-chart">
+        <div class="re-unit">{e.axis}</div>
+        <div class="re-grid">
+          <div class="re-y" aria-hidden="true" style={`height:${H}px`}>
+            {chart.ticks.map((tk) => (
+              <span style={`top:${px(tk.y)}px`}>{tk.v}</span>
+            ))}
+          </div>
+          <div class="re-plot" style={`height:${H}px`}>
+            <svg viewBox={`0 0 ${VW} ${H}`} preserveAspectRatio="none" role="img" aria-label={e.ariaLabel(weeks)}>
+              {chart.ticks.map((tk) => (
+                <line class="grid" x1="0" x2={VW} y1={px(tk.y)} y2={px(tk.y)} vector-effect="non-scaling-stroke" />
+              ))}
+              {chart.trend && <path class="trend" d={chart.trend} vector-effect="non-scaling-stroke" />}
+              {chart.line && <path class="step" d={chart.line.path} vector-effect="non-scaling-stroke" />}
+            </svg>
+            {chart.line && (
+              <span
+                class:list={['re-line-label', { end: chart.line.label.fx === 1 }]}
+                style={`left:calc(${pct(chart.line.label.fx)}% - ${px(-chart.line.label.dx)}px);top:${px(chart.line.label.top)}px;width:${chart.line.label.width}px`}
+                aria-hidden="true"
+              >
+                {chart.line.label.text}
+              </span>
+            )}
+            {chart.steps.map((s) => (
+              <a
+                class="re-step"
+                href={`/research/#${s.item.id}`}
+                style={`left:${pct(s.fx)}%;top:${px(s.y)}px`}
+                title={`${e.line(s.bits)}: ${pointTitle([s.item])}`}
+              >
+                <span class="sr-only">{`${e.line(s.bits)}: ${pointTitle([s.item])}`}</span>
+              </a>
+            ))}
+            {chart.claims.map((c) => (
+              <span class="re-dot" style={`left:${pct(c.fx)}%;top:${px(c.y)}px`} aria-hidden="true" />
+            ))}
+            {Object.entries(chart.labels).map(([layout, labels]) =>
+              labels.map((l, i) => {
+                const c = chart.claims[i]!;
+                return (
+                  <>
+                    {l.leader && (
+                      <span
+                        class={`re-leader ${layout}`}
+                        style={`left:${pct(l.fx)}%;top:${px(l.leader.top)}px;height:${px(l.leader.height)}px`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <a
+                      class={`re-label ${layout}`}
+                      href={`/research/#${c.items[0]!.id}`}
+                      style={`left:calc(${pct(l.fx)}% - ${px(-l.dx)}px);top:${px(l.top)}px;width:${l.width}px`}
+                      title={pointTitle(c.items)}
+                    >
+                      {c.text}
+                      <span class="sr-only">{`: ${pointTitle(c.items)}`}</span>
+                    </a>
+                  </>
+                );
+              }),
+            )}
+          </div>
+          <div />
+          <div class="re-x" aria-hidden="true">
+            {chart.xTicks.map((tk, i) => (
+              <span class:list={[`al-${edgeAlign(tk.fx * 100)}`, { alt: i % 2 === 1 }]} style={`left:${pct(tk.fx)}%`}>
+                {dayShort(tk.date, L)}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  <p class="re-foot" set:html={e.footnoteHtml} />
+  <p class="re-gloss">{o.bits.scale}</p>
+
+  {
+    listed.length > 0 && (
+      <details class="re-more">
+        <summary>{t.chart.figures}</summary>
+        <ol class="re-list">
+          {listed.map(({ f, value, tag }) => (
+            <li>
+              <time class="when" datetime={f.date}>
+                {fmtDate(f.date, L)}
+              </time>
+              <span class="bits num">
+                <strong>{value}</strong> {e.unit}
+                {tag && <span class="muted"> ({tag})</span>}
+              </span>
+              <a href={`/research/#${f.id}`}>{f.title}</a>
+            </li>
+          ))}
+        </ol>
+      </details>
+    )
+  }
+</div>
+
+<style>
+  .re {
+    display: grid;
+    gap: 12px;
+  }
+  /* The two figures: same size and weight, the reviewed one first. */
+  .re-lead {
+    list-style: none;
+    margin: 0 0 4px;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 36px;
+  }
+  /* Number and unit, then what it is: the same two lines for both figures at any width. */
+  .re-lead li {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: baseline;
+    gap: 2px 6px;
+  }
+  .re-l {
+    grid-column: 1 / -1;
+  }
+  .re-v {
+    font-size: clamp(1.5rem, 3vw, 1.875rem);
+    font-weight: 780;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .re-u {
+    font-weight: 650;
+    color: var(--text-2);
+  }
+  .re-l {
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .re-l a {
+    font-weight: 600;
+  }
+  .re-chart {
+    container: re / inline-size;
+  }
+  .re-unit {
+    font-size: 0.6875rem;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .re-grid {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .re-y {
+    position: relative;
+    font-size: 0.6875rem;
+    color: var(--muted);
+  }
+  .re-y span {
+    position: absolute;
+    right: 8px;
+    transform: translateY(-50%);
+  }
+  .re-plot {
+    position: relative;
+  }
+  .re-plot svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .grid {
+    stroke: var(--line);
+  }
+  .step {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 2.5;
+  }
+  /* Joins the claims: dashed, in their colour, never as heavy as the reviewed line. */
+  .trend {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+    stroke-linejoin: round;
+  }
+  .re-line-label {
+    position: absolute;
+    height: 16px;
+    font-size: 0.75rem;
+    font-weight: 750;
+    line-height: 16px;
+    white-space: nowrap;
+    color: var(--text);
+  }
+  .re-line-label.end {
+    text-align: right;
+  }
+  .re-step {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border-radius: 50%;
+    background: var(--text);
+    border: 2px solid var(--surface);
+  }
+  .re-dot {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--surface);
+  }
+  .re-leader {
+    position: absolute;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--muted);
+  }
+  .re-label {
+    position: absolute;
+    height: 16px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    background: var(--surface);
+    border-radius: 3px;
+    text-decoration: none;
+  }
+  .re-label:hover {
+    text-decoration: underline;
+  }
+  .re-step:hover,
+  .re-step:focus-visible,
+  .re-label:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+    z-index: 1;
+  }
+  .re-label.wide,
+  .re-leader.wide {
+    display: none;
+  }
+  .re-x {
+    position: relative;
+    height: 22px;
+    font-size: 0.6875rem;
+    color: var(--muted);
+    border-top: 1px solid var(--line-strong);
+  }
+  .re-x span {
+    position: absolute;
+    top: 5px;
+    white-space: nowrap;
+  }
+  .re-x .alt {
+    display: none;
+  }
+  .al-middle {
+    transform: translateX(-50%);
+  }
+  .al-end {
+    transform: translateX(-100%);
+  }
+  @container re (min-width: 560px) {
+    .re-label.narrow,
+    .re-leader.narrow {
+      display: none;
+    }
+    .re-label.wide,
+    .re-leader.wide {
+      display: block;
+    }
+    .re-x .alt {
+      display: inline;
+    }
+  }
+  .re-foot,
+  .re-gloss {
+    font-size: 0.8125rem;
+    color: var(--muted);
+    max-width: 90ch;
+  }
+  .re-foot {
+    color: var(--text-2);
+  }
+  .re-more {
+    font-size: 0.8125rem;
+  }
+  .re-more summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-size: 0.6875rem;
+    list-style: none;
+  }
+  .re-more summary::-webkit-details-marker {
+    display: none;
+  }
+  .re-more summary::before {
+    content: '+ ';
+  }
+  .re-more[open] summary::before {
+    content: '− ';
+  }
+  .re-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .re-list li {
+    display: grid;
+    grid-template-columns: 7.5em 13em minmax(0, 1fr);
+    gap: 2px 10px;
+    align-items: baseline;
+  }
+  .re-list .when {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 600px) {
+    .re-list li {
+      grid-template-columns: 7.5em minmax(0, 1fr);
+    }
+    .re-list li > a {
+      grid-column: 1 / -1;
+    }
+  }
+</style>
