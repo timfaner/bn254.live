@@ -1,0 +1,124 @@
+{
+  "collectors": {
+    "defillama": {
+      "count": 7,
+      "ok": true
+    },
+    "l2beat": {
+      "count": 11,
+      "ok": true
+    }
+  },
+  "exposures": {
+    "abstract/l1-verifier": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 5968856.6328125
+    },
+    "aztec/zk-money-portals": {
+      "asOf": "2026-12-19T12:24:24.146Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 114956.06112002488
+    },
+    "base/sp1-zk-proof": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 2139275617.3692808
+    },
+    "cronos-zkevm/l1-verifier": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 3971770.5795898438
+    },
+    "hinkal/pool-verifier": {
+      "asOf": "2026-12-19T12:24:24.146Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 129440.41426556512
+    },
+    "katana/pessimistic-proof-verifier": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 22696275.403848395
+    },
+    "lens/l1-verifier": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 293826.59375
+    },
+    "lighter/rollup-verifier": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 870029528.90625
+    },
+    "linea/l1-verifier": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 83734232.36339521
+    },
+    "mantle/op-succinct-verifier": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 372566333.325565
+    },
+    "privacy-cash/pool-verifier": {
+      "asOf": "2026-12-19T12:24:24.146Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 1283941.0087420207
+    },
+    "privacy-pools/v1-pool-verifier": {
+      "asOf": "2026-12-19T12:24:24.146Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 7760385.175724293
+    },
+    "privacy-pools/v2-pool-verifier": {
+      "asOf": "2026-12-19T12:24:24.146Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 862589.9039958788
+    },
+    "railgun/pool-verifier": {
+      "asOf": "2026-12-19T12:24:24.146Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 85975752.96466957
+    },
+    "scroll/l1-verifier": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 18272999.435281992
+    },
+    "taiko/zk-proof-verifiers": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 8029804.350484788
+    },
+    "tornado-cash/pool-verifier": {
+      "asOf": "2026-12-19T12:24:24.146Z",
+      "source": "defillama",
+      "stale": false,
+      "usd": 401431570.10171956
+    },
+    "zksync-era/l1-verifier": {
+      "asOf": "2026-12-19T12:24:24.119Z",
+      "source": "l2beat",
+      "stale": false,
+      "usd": 78278163.78331926
+    }
+  },
+  "takenAt": "2026-12-19T12:24:24Z",
+  "version": 1
+}
