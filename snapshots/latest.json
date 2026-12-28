@@ -11,114 +11,114 @@
   },
   "exposures": {
     "abstract/l1-verifier": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 5286799.78125
+      "usd": 5181405.03125
     },
     "aztec/zk-money-portals": {
-      "asOf": "2026-12-27T22:24:42.348Z",
+      "asOf": "2026-12-28T06:50:37.014Z",
       "source": "defillama",
       "stale": false,
-      "usd": 136037.01036919773
+      "usd": 135616.99673031046
     },
     "base/sp1-zk-proof": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 1962689555.6149006
+      "usd": 1926353054.9878936
     },
     "cronos-zkevm/l1-verifier": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 3603842.0727539062
+      "usd": 3582926.9506835938
     },
     "hinkal/pool-verifier": {
-      "asOf": "2026-12-27T22:24:42.348Z",
+      "asOf": "2026-12-28T06:50:37.014Z",
       "source": "defillama",
       "stale": false,
-      "usd": 119721.4959986711
+      "usd": 118897.18195594361
     },
     "katana/pessimistic-proof-verifier": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 20901652.321812168
+      "usd": 20666432.64990805
     },
     "lens/l1-verifier": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 293751.470703125
+      "usd": 293716.765625
     },
     "lighter/rollup-verifier": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 898225785.34375
+      "usd": 881121417.1132812
     },
     "linea/l1-verifier": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 81720641.03806746
+      "usd": 79844241.84359539
     },
     "mantle/op-succinct-verifier": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 373686845.16007185
+      "usd": 366901802.6967644
     },
     "privacy-cash/pool-verifier": {
-      "asOf": "2026-12-27T22:24:42.348Z",
+      "asOf": "2026-12-28T06:50:37.014Z",
       "source": "defillama",
       "stale": false,
-      "usd": 1236378.1459910006
+      "usd": 1153687.9022012658
     },
     "privacy-pools/v1-pool-verifier": {
-      "asOf": "2026-12-27T22:24:42.348Z",
+      "asOf": "2026-12-28T06:50:37.014Z",
       "source": "defillama",
       "stale": false,
-      "usd": 7698122.408514506
+      "usd": 7669214.956649253
     },
     "privacy-pools/v2-pool-verifier": {
-      "asOf": "2026-12-27T22:24:42.348Z",
+      "asOf": "2026-12-28T06:50:37.014Z",
       "source": "defillama",
       "stale": false,
-      "usd": 1124291.096158946
+      "usd": 1109862.1959666137
     },
     "railgun/pool-verifier": {
-      "asOf": "2026-12-27T22:24:42.348Z",
+      "asOf": "2026-12-28T06:50:37.014Z",
       "source": "defillama",
       "stale": false,
-      "usd": 86972622.90408428
+      "usd": 86435108.37766856
     },
     "scroll/l1-verifier": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 17835980.74469316
+      "usd": 17581004.04785824
     },
     "taiko/zk-proof-verifiers": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 7492610.009986088
+      "usd": 4723697.914514229
     },
     "tornado-cash/pool-verifier": {
-      "asOf": "2026-12-27T22:24:42.348Z",
+      "asOf": "2026-12-28T06:50:37.014Z",
       "source": "defillama",
       "stale": false,
-      "usd": 361745134.5382517
+      "usd": 353456190.001524
     },
     "zksync-era/l1-verifier": {
-      "asOf": "2026-12-27T22:24:42.312Z",
+      "asOf": "2026-12-28T06:50:36.974Z",
       "source": "l2beat",
       "stale": false,
-      "usd": 78955743.13204171
+      "usd": 77805411.99092574
     }
   },
-  "takenAt": "2026-12-27T22:24:42Z",
+  "takenAt": "2026-12-28T06:50:36Z",
   "version": 1
 }
